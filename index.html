@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Master Study</title>
+<meta name="description" content="Shane's offline study app for CompTIA A+ Core 1 & 2, Security+ and TryHackMe Cyber Security 101.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Master Study">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<div id="root"><p style="padding:24px;font-family:sans-serif">Loading Master Study…</p></div>
+<noscript><p style="padding:24px">Master Study needs JavaScript turned on.</p></noscript>
+<script src="app.js"></script>
+<p class="offline-note">Shane's own study app · not affiliated with CompTIA, TryHackMe or Professor Messer · works offline</p>
+<script>
+if ("serviceWorker" in navigator) { window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(function (e) { console.warn("SW registration failed", e); }); }); }
+</script>
+</body></html>
