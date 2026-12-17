@@ -1,31 +1,40 @@
-# Master Study (offline web app)
+# Master Study
 
-Shane's own study and drill app for CompTIA A+ Core 1 (220-1201), A+ Core 2 (220-1202), Security+ (SY0-701 with a V8 preview) and the TryHackMe Cyber Security 101 path. It is not affiliated with CompTIA, TryHackMe or Professor Messer.
+Shane's offline study app for CompTIA A+ Core 1 (220-1201), A+ Core 2 (220-1202), Security+ (SY0-701, with an optional V8 preview), and the TryHackMe Cyber Security 101 path, including the Obsidian "From your notes" items. It is not affiliated with CompTIA, TryHackMe, or Professor Messer.
 
-Includes 764 practice questions, 1,562 flashcards, 181 study cards, quick-reference tables (ports with TCP/UDP), XP and streaks. Progress is saved in the browser on each device (localStorage), so it doesn't sync between devices.
+The app is a phone-first mastery path. Each unit stays locked until the one before it is mastered, and mastery means a later-day delayed check, not a same-day lucky guess. Sessions are short. The study cards, flashcards, and questions are the full exam-grade set: 53 units, 181 study cards, 1,562 flashcards, and 764 questions.
 
-## Put it on GitHub Pages
-1. This copy is in `yodamaster4/study-professor` at the repo root (including `.nojekyll`).
-2. Merge the publish pull request into `main`.
-3. Repo **Settings → Pages → Build and deployment**: Source **GitHub Actions** (workflow `.github/workflows/pages.yml`). Source "Deploy from a branch", branch `main`, folder `/ (root)` also works. Pick one source.
-4. After a minute it's live at `https://yodamaster4.github.io/study-professor/`. All paths are relative, so any repo name or subpath works.
+## How a unit is mastered
 
-A self-contained single-file copy is [`master-study.html`](master-study.html). Download it, or open `https://yodamaster4.github.io/study-professor/master-study.html`.
+1. **Teach.** Read every study card, then answer 2–3 recall prompts.
+2. **Drill.** Answer every question in its own format (choice, typed, order, or match) and actively recall the flashcards. A miss comes back. Miss an item twice and that attempt fails. Two failed attempts return you to the missed study cards.
+3. **Mixed retrieval.** Same day. About two thirds of the questions come from this unit and one third from earlier mastered units in the track. 90% or better on first attempts. Under 90% sends the misses back to the drill.
+4. **Delayed check.** Opens the next calendar day. Reversed cards, reworded questions, and typed recall for ports, commands, acronyms, and ordered steps. 90% or better, and every typed item correct. A miss waits until the next day.
 
-Note: GitHub Pages sites on a free account are public. Anyone with the link can see the content, including the "From your notes" items.
+Only a passed delayed check marks the unit mastered and opens the next unit. When every unit in an exam domain is mastered, a domain boss (15–20 questions, 90%) opens before the next domain. After every boss in a track, a 30-minute mock in exam proportions opens. Falling short sends the weakest units back into review. The Security+ V8 unit is an optional preview after SY0-701 and does not block the mock.
+
+FSRS schedules reviews of mastered items. When those reviews are due, Today puts them first and holds new material. Missing a mastered item drops it into relearning and marks the unit "Needs review" until it is answered correctly again. Self-rated flashcards never unlock a gate. XP and streaks are feedback only.
+
+## Progress on two devices
+
+Progress is stored in this browser under `master-study-shane-v3`. An older `master-study-shane-v2` save is imported as questions you have seen, not as mastered units. Use **Progress → Export progress** and **Import progress** to move the JSON file between the iPhone and the laptop.
 
 ## Install on iPhone
-1. Open the site in **Safari** while online and let it finish loading.
+
+1. Open the site in Safari while online and let it finish loading.
 2. Tap **Share → Add to Home Screen**.
-3. Open it once from the Home Screen icon while online. After that it works fully offline.
+3. Open it once from the Home Screen icon while online. After that it works offline.
 
-## Updating
-When the files change, the service worker (`sw.js`) gets a new cache version and picks up the new files the next time you open the app online. Close and reopen it once to see the update.
+When the app changes, the service worker uses a new `master-study-v3-…` cache and replaces the old one the next time you open it online.
 
-## Files
-- `index.html`: the app shell
-- `app.js`: the app (React, all content bundled in)
-- `style.css`: styles (light and dark follow the system setting)
-- `manifest.webmanifest`, `icons/`: Home Screen install info and icons
-- `sw.js`: service worker that precaches everything for offline use
-- `master-study.html`: self-contained single-file copy (not part of the service-worker precache)
+## Develop
+
+```bash
+npm ci
+npm test
+npm run dev
+```
+
+`npm run build` typechecks, builds the static site into `dist/`, and writes the service worker. GitHub Pages runs that build from `.github/workflows/pages.yml` and publishes `dist`.
+
+`master-study.html` is the previous single-file edition, without mastery gates.

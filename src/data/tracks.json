@@ -1,0 +1,26 @@
+[
+  {
+    "key": "c1",
+    "short": "Core 1",
+    "title": "CompTIA A+ Core 1 (220-1201)",
+    "info": "Up to 90 questions · 90 minutes · pass 675 of 900. Domains: Mobile 13%, Networking 23%, Hardware 25%, Virtualization & Cloud 11%, Troubleshooting 28%. Units follow Professor Messer's sections."
+  },
+  {
+    "key": "c2",
+    "short": "Core 2",
+    "title": "CompTIA A+ Core 2 (220-1202)",
+    "info": "Up to 90 questions · 90 minutes · pass 700 of 900. Domains: Operating Systems 28%, Security 28%, Software Troubleshooting 23%, Operational Procedures 21%. Units follow Professor Messer's sections."
+  },
+  {
+    "key": "sec",
+    "short": "Sec+",
+    "title": "CompTIA Security+ (SY0-701, with a V8 preview)",
+    "info": "Up to 90 questions · 90 minutes · pass 750 of 900. Domains: General 12%, Threats 22%, Architecture 18%, Operations 28%, Program Management 20%. Units follow Professor Messer's sections."
+  },
+  {
+    "key": "thm",
+    "short": "THM",
+    "title": "TryHackMe Cyber Security 101 companion",
+    "info": "Units follow the path's sections. Items marked From your notes come from your Obsidian notes."
+  }
+]

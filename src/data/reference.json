@@ -1,0 +1,535 @@
+{
+  "ports": [
+    {
+      "port": "20, 21",
+      "transport": "TCP",
+      "protocol": "FTP",
+      "use": "20 data, 21 control; clear text"
+    },
+    {
+      "port": "22",
+      "transport": "TCP",
+      "protocol": "SSH, SFTP, SCP",
+      "use": "Encrypted shell and file transfer"
+    },
+    {
+      "port": "23",
+      "transport": "TCP",
+      "protocol": "Telnet",
+      "use": "Clear-text remote console"
+    },
+    {
+      "port": "25",
+      "transport": "TCP",
+      "protocol": "SMTP",
+      "use": "Server-to-server mail relay"
+    },
+    {
+      "port": "49",
+      "transport": "TCP",
+      "protocol": "TACACS+",
+      "use": "Cisco device AAA"
+    },
+    {
+      "port": "53",
+      "transport": "TCP and UDP",
+      "protocol": "DNS",
+      "use": "UDP for queries; TCP for zone transfers and large replies"
+    },
+    {
+      "port": "67, 68",
+      "transport": "UDP",
+      "protocol": "DHCP",
+      "use": "67 server, 68 client"
+    },
+    {
+      "port": "69",
+      "transport": "UDP",
+      "protocol": "TFTP",
+      "use": "Trivial file transfer, no login"
+    },
+    {
+      "port": "80",
+      "transport": "TCP",
+      "protocol": "HTTP",
+      "use": "Web, clear text"
+    },
+    {
+      "port": "88",
+      "transport": "TCP and UDP",
+      "protocol": "Kerberos",
+      "use": "Active Directory authentication"
+    },
+    {
+      "port": "110",
+      "transport": "TCP",
+      "protocol": "POP3",
+      "use": "Download mail"
+    },
+    {
+      "port": "123",
+      "transport": "UDP",
+      "protocol": "NTP",
+      "use": "Time sync"
+    },
+    {
+      "port": "137",
+      "transport": "UDP (TCP rarely)",
+      "protocol": "NetBIOS name service",
+      "use": "Legacy Windows names"
+    },
+    {
+      "port": "138",
+      "transport": "UDP",
+      "protocol": "NetBIOS datagram",
+      "use": "Legacy Windows browsing"
+    },
+    {
+      "port": "139",
+      "transport": "TCP",
+      "protocol": "NetBIOS session",
+      "use": "Legacy SMB over NetBIOS"
+    },
+    {
+      "port": "143",
+      "transport": "TCP",
+      "protocol": "IMAP",
+      "use": "Sync mail on the server"
+    },
+    {
+      "port": "161, 162",
+      "transport": "UDP",
+      "protocol": "SNMP",
+      "use": "161 polls agents, 162 receives traps"
+    },
+    {
+      "port": "389",
+      "transport": "TCP and UDP",
+      "protocol": "LDAP",
+      "use": "Directory queries"
+    },
+    {
+      "port": "443",
+      "transport": "TCP (UDP for HTTP/3 QUIC)",
+      "protocol": "HTTPS",
+      "use": "Web over TLS"
+    },
+    {
+      "port": "445",
+      "transport": "TCP",
+      "protocol": "SMB / CIFS",
+      "use": "Windows file and printer sharing"
+    },
+    {
+      "port": "465",
+      "transport": "TCP",
+      "protocol": "SMTPS",
+      "use": "SMTP over implicit TLS"
+    },
+    {
+      "port": "500",
+      "transport": "UDP",
+      "protocol": "IKE (IPsec)",
+      "use": "VPN key exchange"
+    },
+    {
+      "port": "514",
+      "transport": "UDP",
+      "protocol": "Syslog",
+      "use": "Log forwarding (TLS syslog is TCP 6514)"
+    },
+    {
+      "port": "587",
+      "transport": "TCP",
+      "protocol": "SMTP submission",
+      "use": "Client sends mail, STARTTLS"
+    },
+    {
+      "port": "636",
+      "transport": "TCP",
+      "protocol": "LDAPS",
+      "use": "LDAP over TLS"
+    },
+    {
+      "port": "989, 990",
+      "transport": "TCP",
+      "protocol": "FTPS",
+      "use": "FTP over TLS"
+    },
+    {
+      "port": "993",
+      "transport": "TCP",
+      "protocol": "IMAPS",
+      "use": "IMAP over TLS"
+    },
+    {
+      "port": "995",
+      "transport": "TCP",
+      "protocol": "POP3S",
+      "use": "POP3 over TLS"
+    },
+    {
+      "port": "1433",
+      "transport": "TCP",
+      "protocol": "Microsoft SQL Server",
+      "use": "Database"
+    },
+    {
+      "port": "1812, 1813",
+      "transport": "UDP",
+      "protocol": "RADIUS",
+      "use": "1812 authentication, 1813 accounting"
+    },
+    {
+      "port": "3306",
+      "transport": "TCP",
+      "protocol": "MySQL",
+      "use": "Database"
+    },
+    {
+      "port": "3389",
+      "transport": "TCP and UDP",
+      "protocol": "RDP",
+      "use": "Remote Desktop; UDP speeds up graphics"
+    },
+    {
+      "port": "5060",
+      "transport": "TCP and UDP",
+      "protocol": "SIP",
+      "use": "VoIP call setup"
+    },
+    {
+      "port": "5061",
+      "transport": "TCP",
+      "protocol": "SIP over TLS",
+      "use": "Encrypted VoIP signaling"
+    },
+    {
+      "port": "5900",
+      "transport": "TCP",
+      "protocol": "VNC",
+      "use": "Remote screen sharing"
+    }
+  ],
+  "portsNote": "A+ Core 1 objective 2.1 lists 20/21, 22, 23, 25, 53, 67/68, 80, 110, 137–139, 143, 161/162, 389, 443, 445 and 3389. The rest show up on Security+. Exam rule of thumb: anything that needs a reliable session (logins, file transfer, mail, web) is TCP; quick request-and-reply or broadcast services (DHCP, TFTP, SNMP, NTP, Syslog, RADIUS) are UDP; DNS, LDAP, Kerberos, RDP and SIP use both.",
+  "troubleshooting": [
+    {
+      "title": "Identify the problem",
+      "detail": "Gather information from the user and logs, identify changes, duplicate the problem, back up data first, and check policies."
+    },
+    {
+      "title": "Establish a theory of probable cause",
+      "detail": "Question the obvious; research knowledge bases and the internet if needed."
+    },
+    {
+      "title": "Test the theory to determine the cause",
+      "detail": "Confirmed: plan the next steps. Not confirmed: form a new theory or escalate."
+    },
+    {
+      "title": "Establish a plan of action and implement the solution",
+      "detail": "Refer to vendor instructions and follow change management."
+    },
+    {
+      "title": "Verify full system functionality",
+      "detail": "Implement preventive measures if they apply."
+    },
+    {
+      "title": "Document findings, actions and outcomes",
+      "detail": "Close the loop in the ticket."
+    }
+  ],
+  "malware": [
+    {
+      "title": "Investigate and verify malware symptoms",
+      "detail": "Pop-ups, slowness, redirects, renamed files."
+    },
+    {
+      "title": "Quarantine infected systems",
+      "detail": "Disconnect from the network."
+    },
+    {
+      "title": "Disable System Restore in Windows",
+      "detail": "So infected restore points are removed."
+    },
+    {
+      "title": "Remediate infected systems",
+      "detail": "Update anti-malware, then scan and remove using Safe Mode or a preinstallation environment."
+    },
+    {
+      "title": "Schedule scans and run updates",
+      "detail": "Keep definitions and the OS current."
+    },
+    {
+      "title": "Enable System Restore and create a restore point",
+      "detail": "A clean known-good point."
+    },
+    {
+      "title": "Educate the end user",
+      "detail": "Explain how it happened and how to avoid it."
+    }
+  ],
+  "osi": [
+    {
+      "layer": "7",
+      "name": "Application",
+      "unit": "Data",
+      "examples": "HTTP, DNS, SMTP, FTP"
+    },
+    {
+      "layer": "6",
+      "name": "Presentation",
+      "unit": "Data",
+      "examples": "Encoding, encryption, compression (JPEG, MIME)"
+    },
+    {
+      "layer": "5",
+      "name": "Session",
+      "unit": "Data",
+      "examples": "Session setup and teardown (NFS, RPC)"
+    },
+    {
+      "layer": "4",
+      "name": "Transport",
+      "unit": "Segment (TCP) / datagram (UDP)",
+      "examples": "TCP, UDP, ports"
+    },
+    {
+      "layer": "3",
+      "name": "Network",
+      "unit": "Packet",
+      "examples": "IP, ICMP, IPsec, routers"
+    },
+    {
+      "layer": "2",
+      "name": "Data link",
+      "unit": "Frame",
+      "examples": "Ethernet, Wi-Fi, MAC, switches, ARP"
+    },
+    {
+      "layer": "1",
+      "name": "Physical",
+      "unit": "Bits",
+      "examples": "Cables, signals, hubs"
+    }
+  ],
+  "osiNote": "The TCP/IP model folds OSI 5–7 into Application, keeps Transport, calls layer 3 Internet, and calls layer 2 Link.",
+  "incident": [
+    {
+      "title": "Preparation",
+      "detail": "Plans, contacts, tools, training."
+    },
+    {
+      "title": "Detection",
+      "detail": "Spot the event from alerts and reports."
+    },
+    {
+      "title": "Analysis",
+      "detail": "Confirm it and judge scope and impact."
+    },
+    {
+      "title": "Containment",
+      "detail": "Stop the spread: isolate hosts, block accounts."
+    },
+    {
+      "title": "Eradication",
+      "detail": "Remove malware and close the hole."
+    },
+    {
+      "title": "Recovery",
+      "detail": "Restore and monitor systems."
+    },
+    {
+      "title": "Lessons learned",
+      "detail": "Review and improve."
+    }
+  ],
+  "attacks": [
+    {
+      "attack": "Phishing family",
+      "what": "Email, voice (vishing), SMS (smishing), executives (whaling)",
+      "defense": "Training, filtering, MFA"
+    },
+    {
+      "attack": "Password spraying",
+      "what": "A few common passwords against many accounts",
+      "defense": "MFA, banned-password lists"
+    },
+    {
+      "attack": "SQL injection",
+      "what": "SQL in user input",
+      "defense": "Parameterized queries, input validation"
+    },
+    {
+      "attack": "XSS",
+      "what": "Script runs in other users' browsers",
+      "defense": "Output encoding, CSP"
+    },
+    {
+      "attack": "On-path",
+      "what": "Intercept and relay traffic",
+      "defense": "TLS, certificate checks"
+    },
+    {
+      "attack": "DDoS",
+      "what": "Flood from many sources",
+      "defense": "Scrubbing, rate limits, CDN"
+    },
+    {
+      "attack": "Evil twin",
+      "what": "Fake access point with a real name",
+      "defense": "WPA3-Enterprise, user awareness"
+    },
+    {
+      "attack": "Ransomware",
+      "what": "Encrypts data for payment",
+      "defense": "Offline backups, patching, EDR"
+    },
+    {
+      "attack": "Prompt injection (V8)",
+      "what": "Input that hijacks an AI model",
+      "defense": "Input filtering, least privilege for AI tools"
+    }
+  ],
+  "crypto": [
+    {
+      "concept": "Symmetric",
+      "remember": "One shared key; fast; AES"
+    },
+    {
+      "concept": "Asymmetric",
+      "remember": "Public/private pair; RSA, ECC; key exchange and signatures"
+    },
+    {
+      "concept": "Encrypt for Bob",
+      "remember": "Use Bob's public key"
+    },
+    {
+      "concept": "Sign a message",
+      "remember": "Use your private key; others verify with your public key"
+    },
+    {
+      "concept": "Hashing",
+      "remember": "One-way; SHA-256; integrity checks"
+    },
+    {
+      "concept": "Salt",
+      "remember": "Random value per password; defeats rainbow tables"
+    },
+    {
+      "concept": "Key stretching",
+      "remember": "Slow hashing (bcrypt, PBKDF2) against brute force"
+    },
+    {
+      "concept": "Certificates",
+      "remember": "CA signs; CRL and OCSP check revocation"
+    },
+    {
+      "concept": "Encoding",
+      "remember": "Base64 and hex aren't encryption"
+    }
+  ],
+  "v8": {
+    "intro": "CompTIA launched SY0-801 on November 17, 2026, and calls it the recommended version. SY0-701 stays bookable in English until June 11, 2027, and both exams earn the same Security+ certification.",
+    "note": "Weights and objective summaries come from CompTIA's V8 page. The full V8 objective list wasn't reviewed line by line, so this app keeps SY0-701 as the main Security+ track and adds a V8 preview unit. Professor Messer's free SY0-801 videos are still being produced; sections 1.1 to 2.2 were posted as of December 10, 2026, and his V8 numbering doesn't match V7's.",
+    "labels": [
+      "General",
+      "Threats",
+      "Architecture",
+      "Operations",
+      "Program mgmt"
+    ],
+    "v7": [
+      12,
+      22,
+      18,
+      28,
+      20
+    ],
+    "v8": [
+      16,
+      24,
+      19,
+      27,
+      14
+    ],
+    "rows": [
+      {
+        "change": "Domain 2 name",
+        "v7": "Threats, Vulnerabilities, and Mitigations",
+        "v8": "Threats, Vulnerabilities, and Attacks"
+      },
+      {
+        "change": "AI coverage",
+        "v7": "None as its own objective",
+        "v8": "New objective on AI risks: models, prompts, privacy, data exposure"
+      },
+      {
+        "change": "Operations",
+        "v7": "Automation and orchestration",
+        "v8": "Adds AI-assisted workflows"
+      },
+      {
+        "change": "Architecture",
+        "v7": "Cloud, on-prem, IoT, ICS",
+        "v8": "Explicitly includes operational technology"
+      },
+      {
+        "change": "Format",
+        "v7": "90 questions max · 90 min · 750",
+        "v8": "Same"
+      }
+    ]
+  },
+  "links": [
+    {
+      "title": "Professor Messer: 220-1201 A+ Core 1 free course",
+      "site": "professormesser.com",
+      "href": "https://www.professormesser.com/free-a-plus-training/220-1201/220-1201-video/220-1201-training-course/"
+    },
+    {
+      "title": "Professor Messer: 220-1202 A+ Core 2 free course",
+      "site": "professormesser.com",
+      "href": "https://www.professormesser.com/free-a-plus-training/220-1202/220-1202-video/220-1202-training-course/"
+    },
+    {
+      "title": "Professor Messer: SY0-701 Security+ free course",
+      "site": "professormesser.com",
+      "href": "https://www.professormesser.com/security-plus/sy0-701/sy0-701-video/sy0-701-comptia-security-plus-course/"
+    },
+    {
+      "title": "Professor Messer: SY0-801 Security+ V8 course (in production)",
+      "site": "professormesser.com",
+      "href": "https://www.professormesser.com/sy0-801-certification-course/sy0-801-security-plus-course/"
+    },
+    {
+      "title": "Professor Messer course playlists",
+      "site": "youtube.com",
+      "href": "https://www.youtube.com/@professormesser/courses"
+    },
+    {
+      "title": "CompTIA A+ Core 1 (V15) exam page",
+      "site": "comptia.org",
+      "href": "https://www.comptia.org/en-us/certifications/a/core-1-v15/"
+    },
+    {
+      "title": "CompTIA A+ Core 2 (V15) exam page",
+      "site": "comptia.org",
+      "href": "https://www.comptia.org/en-us/certifications/a/core-2-v15/"
+    },
+    {
+      "title": "CompTIA Security+ V8 exam page",
+      "site": "comptia.org",
+      "href": "https://www.comptia.org/en-us/certifications/security/v8/"
+    },
+    {
+      "title": "CompTIA Security+ overview (V7 and V8)",
+      "site": "comptia.org",
+      "href": "https://www.comptia.org/en-us/certifications/security/"
+    },
+    {
+      "title": "TryHackMe Cyber Security 101 path",
+      "site": "tryhackme.com",
+      "href": "https://tryhackme.com/path/outline/cybersecurity101"
+    }
+  ]
+}
