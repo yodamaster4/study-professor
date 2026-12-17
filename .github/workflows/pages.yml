@@ -1,6 +1,5 @@
-# Publishes the repo root to GitHub Pages.
+# Builds the Vite app and publishes dist to GitHub Pages.
 # Shane: Settings → Pages → Build and deployment → Source → GitHub Actions.
-# "Deploy from a branch" (main, /) also serves these files; pick one source.
 name: Deploy static content to Pages
 
 on:
@@ -26,11 +25,21 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: .
-          # Keep .nojekyll. .git and .github are still excluded by the action.
+          path: dist
           include-hidden-files: true
       - name: Deploy to GitHub Pages
         id: deployment
