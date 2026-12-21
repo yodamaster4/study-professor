@@ -134,7 +134,7 @@ describe("mastery gates", () => {
     expect(specs.some((spec) => spec.format === "order-typed" || spec.format === "t")).toBe(true);
     const typedMiss = pump(delayed, target, on(18), (spec) => spec.id !== typed[0].id);
     expect(typedMiss.units.c1a.stage).toBe("delayed");
-    expect(typedMiss.units.c1a.outcome?.detail).toMatch(/typed/);
+    expect(typedMiss.units.c1a.outcome?.detail).toMatch(/typed|ordered-step/);
     expect(typedMiss.units.c1a.correctivePending).toBe(true);
     expect(typedMiss.units.c1a.checkOpensOn).toBe("2026-12-19");
     const reviewed = must(completeCorrective(typedMiss, "c1a", on(18)));
@@ -154,9 +154,11 @@ describe("mastery gates", () => {
     progress = must(startDrill(progress, "c1a", now));
     const target: Target = { area: "unit", id: "c1a" };
     const formats = getSession(progress, target)?.specs.map((spec) => spec.format) ?? [];
-    expect(formats).toContain("t");
+    expect(formats).not.toContain("t");
+    expect(formats).not.toContain("flash-typed");
     expect(formats).toContain("o");
     expect(formats).toContain("p");
+    expect(formats).toContain("m");
 
     const victim = currentSpec(progress, target)?.id ?? "";
     const selfRated = submitAnswer(progress, target, { correct: true, proven: false }, now);
@@ -301,10 +303,18 @@ describe("question grades", () => {
     const port = getUnit("c1b").questions.find((question) => question.kind === "t" && question.accept.includes("443"));
     expect(port?.kind).toBe("t");
     if (port?.kind !== "t") throw new Error("missing typed port question");
-    const typedItem = presentItem({ id: port.id, format: "t" }, 2);
-    expect(gradeItem(typedItem, { type: "text", value: " 443 " }).correct).toBe(true);
+    const portItem = presentItem({ id: port.id, format: "t" }, 2);
+    expect(portItem.typed).toBe(false);
+    expect(portItem.options).toContain("443");
+    expect(gradeItem(portItem, { type: "choice", value: "443" }).correct).toBe(true);
+    expect(gradeItem(portItem, { type: "choice", value: "nope" }).correct).toBe(false);
+    expect(gradeItem(portItem, { type: "self-rate" }).proven).toBe(false);
+    const command = getUnit("c2c").questions.find((question) => question.kind === "t" && question.accept.includes("dir /a"));
+    if (command?.kind !== "t") throw new Error("missing typed command question");
+    const typedItem = presentItem({ id: command.id, format: "t" }, 2);
+    expect(typedItem.typed).toBe(true);
+    expect(gradeItem(typedItem, { type: "text", value: " DIR -A " }).correct).toBe(true);
     expect(gradeItem(typedItem, { type: "text", value: "nope" }).correct).toBe(false);
-    expect(gradeItem(typedItem, { type: "self-rate" }).proven).toBe(false);
     const order = getUnit("c1a").questions.find((question) => question.kind === "o");
     if (order?.kind === "o") {
       const item = presentItem({ id: order.id, format: "o" }, 3);

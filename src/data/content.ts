@@ -223,18 +223,6 @@ export function allItemIds(unitId: string): string[] {
   return unit.questions.map((question) => question.id).concat(flashcardsOf(unitId).map((flash) => flash.id));
 }
 
-export function shortAnswer(text: string): boolean {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  return words.length > 0 && words.length <= 6 && text.trim().length <= 48;
-}
-
-export function isTypedFact(front: string, back: string): boolean {
-  const term = front.trim();
-  if (/^[A-Z0-9][A-Z0-9+./&-]{1,14}$/.test(term)) return true;
-  if (/\b\d{2,5}\b/.test(front) || /\b\d{2,5}\b/.test(back)) return true;
-  return /\b(sudo|nmap|tcpdump|ipconfig|netstat|chmod|grep|powershell|crontab|systemctl|ssh|scp|dig|whoami|git)\b/i.test(`${front} ${back}`);
-}
-
 export function contentCounts() {
   let notesQ = 0;
   let notesL = 0;

@@ -1,4 +1,13 @@
-import { flashcardsOf, getFlash, getQuestion, getUnit, isTypedFact, shortAnswer } from "../data/content";
+import { flashcardsOf, getFlash, getQuestion, getUnit, reference, units, type Question } from "../data/content";
+import {
+  acceptedCommandForms,
+  commandPrompt,
+  gradeCommandAnswer,
+  inferShell,
+  isCommandAnswer,
+  isCommandQuestion,
+  shellLabel,
+} from "./command";
 import { hashSeed, shuffle } from "./rng";
 
 export type Format =
@@ -32,6 +41,8 @@ export type Presented = {
   explanation: string;
   fromNotes: boolean;
   answerLabel: string;
+  commandHint?: string;
+  acceptedForms?: string[];
 };
 
 export type UserInput =
@@ -51,13 +62,48 @@ export function normalizeAnswer(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+export function flashDrillFormat(_front: string, back: string): Format {
+  return isCommandAnswer(back) ? "flash-typed" : "flash-mc";
+}
+
+export function flashDelayedFormat(front: string, back: string): Format {
+  if (isCommandAnswer(front)) return "reversed-typed";
+  if (isCommandAnswer(back)) return "flash-typed";
+  return "reversed-mc";
+}
+
+export function questionDrillFormat(question: Question): Format {
+  if (question.kind === "t") return isCommandQuestion(question) ? "t" : "m";
+  return question.kind;
+}
+
 export function drillFormatFor(id: string): Format {
-  if (id.includes("#")) return shortAnswer(getFlash(id).back) ? "flash-typed" : "flash-mc";
-  return getQuestion(id).kind;
+  if (id.includes("#")) {
+    const flash = getFlash(id);
+    return flashDrillFormat(flash.front, flash.back);
+  }
+  return questionDrillFormat(getQuestion(id));
 }
 
 export function reviewFormatFor(id: string): Format {
   return drillFormatFor(id);
+}
+
+export function resolveFormat(spec: ItemSpec): Format {
+  if (spec.id.includes("#")) {
+    const flash = getFlash(spec.id);
+    if (spec.format === "flash-typed" || spec.format === "flash-mc") return flashDrillFormat(flash.front, flash.back);
+    if (spec.format === "reversed-typed" || spec.format === "reversed-mc") {
+      return isCommandAnswer(flash.front) ? "reversed-typed" : "reversed-mc";
+    }
+    return spec.format;
+  }
+  const question = getQuestion(spec.id);
+  if (question.kind === "t") {
+    if (isCommandQuestion(question)) return "t";
+    return spec.format === "m-reword" ? "m-reword" : "m";
+  }
+  return spec.format;
 }
 
 function reword(prompt: string, seed: number, id: string): string {
@@ -67,6 +113,34 @@ function reword(prompt: string, seed: number, id: string): string {
     return prompt.endsWith("?") ? `${prompt.slice(0, -1)} — choose the best answer.` : `${prompt} Choose the best answer.`;
   }
   return `Recall this: ${prompt}`;
+}
+
+export function choicePrompt(prompt: string): string {
+  return prompt
+    .replace(/^Type the /i, "Choose the ")
+    .replace(/\bType the /g, "Choose the ")
+    .replace(/\btype the /g, "choose the ");
+}
+
+function displayAccept(accept: string): string {
+  if (/^ctrl\+/i.test(accept)) {
+    return accept
+      .split("+")
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+      .join("+");
+  }
+  if (/^(tcp|udp)$/i.test(accept)) return accept.toUpperCase();
+  return accept;
+}
+
+function preferredAccept(accepts: string[]): string {
+  const cidr = accepts.find((accept) => /^\/\d{1,3}$/.test(accept));
+  if (cidr) return cidr;
+  return displayAccept(accepts[0] ?? "");
+}
+
+function sameChoice(left: string, right: string): boolean {
+  return normalizeAnswer(left) === normalizeAnswer(right);
 }
 
 function distractors(correct: string, pool: string[], seed: number): string[] {
@@ -80,9 +154,110 @@ function distractors(correct: string, pool: string[], seed: number): string[] {
   return picked;
 }
 
+function answerShape(text: string): "number" | "short" | "phrase" {
+  const trimmed = text.trim();
+  if (/^\$?\d[\d,]*(?:\.\d+)?(?:\s*[A-Za-z%]+)?$/.test(trimmed) || /^\/\d{1,3}$/.test(trimmed)) return "number";
+  if (trimmed.length <= 18 && !/\s{2,}/.test(trimmed) && trimmed.split(/\s+/).length <= 3) return "short";
+  return "phrase";
+}
+
+function curatedDistractors(question: Question, correct: string): string[] {
+  const prompt = `${question.prompt} ${correct}`.toLowerCase();
+  if (/\bport\b/.test(prompt)) {
+    const ports = ["20", "21", "22", "23", "25", "53", "67", "68", "80", "110", "123", "143", "161", "389", "443", "445", "3389"];
+    for (const row of reference.ports) ports.push(...row.port.split(/[^\d]+/).filter(Boolean));
+    return ports;
+  }
+  if (/\bsle\b|\bale\b|dollars/.test(prompt)) {
+    const amount = Number(correct.replace(/[$,]/g, ""));
+    if (Number.isFinite(amount) && amount > 0) return [String(amount / 2), String(amount * 2), String(Math.round(amount * 0.4)), "10000", "2000", "8000"];
+  }
+  if (/pin count|dimm/.test(prompt)) return ["200", "204", "240", "260", "262", "288"];
+  if (/chmod/.test(prompt)) return ["600", "644", "700", "755", "777"];
+  if (/raid|capacity|usable/.test(prompt)) return ["2", "4", "6", "8", "12"];
+  if (/fat32|file size/.test(prompt)) return ["2", "4", "8", "16", "32"];
+  if (/shortcut/.test(prompt)) return ["Ctrl+Shift+Esc", "Ctrl+Alt+Del", "Ctrl+Alt+Esc", "Win+X", "Ctrl+Shift+Tab"];
+  if (/passing score/.test(prompt)) return ["700", "720", "750", "900"];
+  if (/ascii/.test(prompt)) return ["A", "B", "C", "D", "a"];
+  if (/cidr|subnet mask/.test(prompt)) return ["/8", "/16", "/24", "/32"];
+  if (/tcp or udp|transport protocol/.test(prompt)) return ["TCP", "UDP", "ICMP", "TCP and UDP"];
+  if (/cloud deployment|community/.test(prompt)) return ["public", "private", "hybrid", "community"];
+  if (/cmos|coin-cell|cr2032/.test(prompt)) return ["CR2032", "CR2025", "CR2016", "CR2450"];
+  if (/sata|drive interface|6 gbps/.test(prompt)) return ["SATA", "NVMe", "PATA", "SCSI", "SAS"];
+  if (/search operator|site:/.test(prompt)) return ["site:", "filetype:", "intitle:", "inurl:", "cache:"];
+  if (/tether/.test(prompt)) return ["tethering", "hotspot", "NFC", "airplane mode"];
+  if (/step number/.test(prompt)) return ["1", "3", "5", "6", "7"];
+  if (/acronym/.test(prompt)) return ["SDN", "WISP", "CRL", "VLAN", "SSID", "NAT", "DNS", "AES"];
+  if (/extension/.test(prompt)) return [".ps1", ".bat", ".sh", ".vbs", ".py", ".js"];
+  return [];
+}
+
+function typedChoicePool(question: Question, unitId: string): string[] {
+  const correct = question.kind === "t" ? preferredAccept(question.accept) : "";
+  const shape = answerShape(correct);
+  const curated = curatedDistractors(question, correct).filter((item) => item !== correct);
+  if (curated.length >= 3) return curated;
+  const raw: string[] = [...curated];
+  const unit = getUnit(unitId);
+  for (const item of unit.questions) {
+    if (item.kind === "m") raw.push(...item.options);
+    if (item.kind === "t" && !isCommandQuestion(item)) raw.push(displayAccept(item.accept[0] ?? ""));
+  }
+  for (const flash of flashcardsOf(unitId)) {
+    raw.push(flash.front);
+    if (flash.back.length <= 32) raw.push(flash.back);
+  }
+  const shaped = raw.filter((item) => item !== correct && (shape === "phrase" || answerShape(item) === shape) && item.length <= Math.max(28, correct.length + 16));
+  if (shaped.length >= 3) return shaped;
+  for (const other of units) {
+    for (const flash of flashcardsOf(other.id)) {
+      if (flash.front.length <= 24) raw.push(flash.front);
+    }
+  }
+  return raw.filter((item) => item !== correct && item.length <= 40);
+}
+
 export function presentItem(spec: ItemSpec, seed: number): Presented {
-  if (spec.id.includes("#")) return presentFlash(spec, seed);
-  return presentQuestion(spec, seed);
+  const format = resolveFormat(spec);
+  if (spec.id.includes("#")) return presentFlash({ ...spec, format }, seed);
+  return presentQuestion({ ...spec, format }, seed);
+}
+
+function presentConvertedTyped(question: Extract<Question, { kind: "t" }>, spec: ItemSpec, seed: number, unitId: string): Presented {
+  const correct = preferredAccept(question.accept);
+  const prompt = spec.format === "m-reword" ? reword(choicePrompt(question.prompt), seed, spec.id) : choicePrompt(question.prompt);
+  const pool = typedChoicePool(question, unitId).filter((item) => !question.accept.some((accept) => sameChoice(item, accept)) && !sameChoice(item, correct));
+  const options = shuffle([correct, ...distractors(correct, pool, hashSeed(seed, spec.id))], hashSeed(seed, `${spec.id}:opt`));
+  return {
+    id: spec.id,
+    unitId,
+    format: spec.format === "m-reword" ? "m-reword" : "m",
+    typed: false,
+    prompt,
+    options,
+    correctOption: correct,
+    explanation: question.explanation,
+    fromNotes: question.fromNotes,
+    answerLabel: correct,
+  };
+}
+
+function presentCommandQuestion(question: Extract<Question, { kind: "t" }>, spec: ItemSpec, unitId: string): Presented {
+  const shell = inferShell(question.prompt, question.accept, unitId);
+  const forms = acceptedCommandForms(question.accept, question.prompt, unitId);
+  return {
+    id: spec.id,
+    unitId,
+    format: "t",
+    typed: true,
+    prompt: commandPrompt(question.prompt, shell),
+    accept: question.accept,
+    explanation: question.explanation,
+    fromNotes: question.fromNotes,
+    answerLabel: forms[0] ?? question.accept[0] ?? "",
+    commandHint: `${shellLabel(shell)}. Equivalent flags, aliases, and spacing are accepted.`,
+    acceptedForms: forms,
+  };
 }
 
 function presentQuestion(spec: ItemSpec, seed: number): Presented {
@@ -96,6 +271,9 @@ function presentQuestion(spec: ItemSpec, seed: number): Presented {
     fromNotes: question.fromNotes,
     explanation: question.explanation,
   };
+  if (question.kind === "t" && !isCommandQuestion(question)) {
+    return presentConvertedTyped(question, spec, seed, unitId);
+  }
   if (spec.format === "m" || spec.format === "m-reword") {
     if (question.kind !== "m") throw new Error(`Question ${spec.id} is not multiple choice`);
     const correct = question.options[0];
@@ -109,7 +287,7 @@ function presentQuestion(spec: ItemSpec, seed: number): Presented {
   }
   if (spec.format === "t") {
     if (question.kind !== "t") throw new Error(`Question ${spec.id} is not typed`);
-    return { ...base, prompt: question.prompt, accept: question.accept, answerLabel: question.accept[0] ?? "" };
+    return presentCommandQuestion(question, spec, unitId);
   }
   if (spec.format === "o") {
     if (question.kind !== "o") throw new Error(`Question ${spec.id} is not ordered`);
@@ -148,6 +326,37 @@ function presentQuestion(spec: ItemSpec, seed: number): Presented {
   };
 }
 
+function presentCommandFlash(spec: ItemSpec, flash: ReturnType<typeof getFlash>, reverse: boolean): Presented {
+  const answers = reverse ? splitFlashCommands(flash.front) : splitFlashCommands(flash.back);
+  const promptCore = reverse ? flash.back : flash.front;
+  const shell = inferShell(promptCore, answers, flash.unitId);
+  const forms = acceptedCommandForms(answers, promptCore, flash.unitId);
+  const prompt = reverse
+    ? commandPrompt(`Type the command for this.\n\n${flash.back}`, shell)
+    : commandPrompt(flash.front, shell);
+  return {
+    id: spec.id,
+    unitId: flash.unitId,
+    format: reverse ? "reversed-typed" : "flash-typed",
+    typed: true,
+    prompt,
+    accept: answers,
+    explanation: `${flash.front} — ${flash.back}`,
+    fromNotes: flash.fromNotes,
+    answerLabel: forms[0] ?? answers[0] ?? "",
+    commandHint: `${shellLabel(shell)}. Equivalent flags, aliases, and spacing are accepted.`,
+    acceptedForms: forms,
+  };
+}
+
+function splitFlashCommands(text: string): string[] {
+  if (isCommandAnswer(text)) {
+    const parts = text.split(/\s+\/\s+|,\s+/).map((part) => part.trim()).filter(Boolean);
+    return parts.length > 1 && parts.every((part) => isCommandAnswer(part)) ? parts : [text];
+  }
+  return [text];
+}
+
 function presentFlash(spec: ItemSpec, seed: number): Presented {
   const flash = getFlash(spec.id);
   const siblings = flashcardsOf(flash.unitId);
@@ -161,15 +370,16 @@ function presentFlash(spec: ItemSpec, seed: number): Presented {
     explanation,
   };
   if (spec.format === "flash-typed") {
-    return { ...base, prompt: flash.front, accept: [flash.back], answerLabel: flash.back };
+    if (!isCommandAnswer(flash.back)) {
+      return presentFlash({ ...spec, format: "flash-mc" }, seed);
+    }
+    return presentCommandFlash(spec, flash, false);
   }
   if (spec.format === "reversed-typed") {
-    return {
-      ...base,
-      prompt: `Type the term for this definition.\n\n${flash.back}`,
-      accept: [flash.front],
-      answerLabel: flash.front,
-    };
+    if (!isCommandAnswer(flash.front)) {
+      return presentFlash({ ...spec, format: "reversed-mc" }, seed);
+    }
+    return presentCommandFlash(spec, flash, true);
   }
   if (spec.format === "reversed-mc") {
     const options = shuffle(
@@ -198,8 +408,7 @@ export function gradeItem(item: Presented, input: UserInput): { correct: boolean
   }
   if (item.format === "t" || item.format === "flash-typed" || item.format === "reversed-typed") {
     if (input.type !== "text") return { correct: false, proven: true };
-    const typed = normalizeAnswer(input.value);
-    const correct = typed.length > 0 && (item.accept ?? []).some((accept) => normalizeAnswer(accept) === typed);
+    const correct = gradeCommandAnswer(input.value, item.accept ?? [], item.prompt, item.unitId);
     return { correct, proven: true };
   }
   if (item.format === "o") {
@@ -235,27 +444,25 @@ export function buildDelayedSpecs(unitId: string, seed: number): ItemSpec[] {
   const specs: ItemSpec[] = [];
   const used = new Set<string>();
   for (const question of unit.questions) {
-    if (question.kind === "t") specs.push({ id: question.id, format: "t" });
+    if (question.kind === "t" && isCommandQuestion(question)) specs.push({ id: question.id, format: "t" });
     else if (question.kind === "o") specs.push({ id: question.id, format: "order-typed" });
     else continue;
     used.add(question.id);
   }
   const flashes = flashcardsOf(unitId);
   let factsAdded = 0;
-  for (const flash of shuffle(flashes.filter((item) => isTypedFact(item.front, item.back)), seed)) {
+  for (const flash of shuffle(flashes.filter((item) => isCommandAnswer(item.front) || isCommandAnswer(item.back)), seed)) {
     if (factsAdded >= 4) break;
-    const format: Format = shortAnswer(flash.front) ? "reversed-typed" : shortAnswer(flash.back) ? "flash-typed" : "reversed-mc";
-    if (format === "reversed-mc") continue;
-    specs.push({ id: flash.id, format });
+    specs.push({ id: flash.id, format: flashDelayedFormat(flash.front, flash.back) });
     used.add(flash.id);
     factsAdded += 1;
   }
   for (const flash of shuffle(flashes.filter((item) => !used.has(item.id)), seed + 1)) {
     if (specs.length >= 10) break;
-    specs.push({ id: flash.id, format: shortAnswer(flash.front) ? "reversed-typed" : "reversed-mc" });
+    specs.push({ id: flash.id, format: isCommandAnswer(flash.front) ? "reversed-typed" : "reversed-mc" });
     used.add(flash.id);
   }
-  for (const question of shuffle(unit.questions.filter((item) => item.kind === "m" && !used.has(item.id)), seed + 2)) {
+  for (const question of shuffle(unit.questions.filter((item) => (item.kind === "m" || (item.kind === "t" && !isCommandQuestion(item))) && !used.has(item.id)), seed + 2)) {
     if (specs.length >= 14) break;
     specs.push({ id: question.id, format: "m-reword" });
     used.add(question.id);
@@ -291,7 +498,7 @@ export function buildBossSpecs(unitIds: string[], seed: number): ItemSpec[] {
   const specs: ItemSpec[] = [];
   groups.forEach((questions, index) => {
     for (const question of shuffle(questions, seed + index + 1).slice(0, counts[index] ?? 0)) {
-      specs.push({ id: question.id, format: question.kind });
+      specs.push({ id: question.id, format: questionDrillFormat(question) });
     }
   });
   if (specs.length < 15) {
@@ -300,7 +507,7 @@ export function buildBossSpecs(unitIds: string[], seed: number): ItemSpec[] {
     for (const flash of flashes) {
       if (specs.length >= 16) break;
       if (used.has(flash.id)) continue;
-      specs.push({ id: flash.id, format: shortAnswer(flash.back) ? "flash-typed" : "flash-mc" });
+      specs.push({ id: flash.id, format: flashDrillFormat(flash.front, flash.back) });
       used.add(flash.id);
     }
   }
@@ -332,7 +539,7 @@ export function buildMockSpecs(domains: { id: string; examPercent: number | null
   }
   const specs: ItemSpec[] = [];
   pools.forEach((pool, index) => {
-    for (const question of pool.slice(0, counts[index])) specs.push({ id: question.id, format: question.kind });
+    for (const question of pool.slice(0, counts[index])) specs.push({ id: question.id, format: questionDrillFormat(question) });
   });
   return shuffle(specs, seed + 5);
 }

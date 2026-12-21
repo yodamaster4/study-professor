@@ -9,7 +9,7 @@ function formatLabel(format: Format): string {
   if (format === "o") return "Tap in the right order";
   if (format === "order-typed") return "Type the order";
   if (format === "p") return "Match each item";
-  if (format === "t" || format === "flash-typed" || format === "reversed-typed") return "Type the answer";
+  if (format === "t" || format === "flash-typed" || format === "reversed-typed") return "Type the command";
   return "Choose one";
 }
 
@@ -103,6 +103,9 @@ function Feedback({ item, correct, onContinue }: { item: Presented; correct: boo
     <div className={correct ? "feedback good" : "feedback bad"}>
       <p className="feedback-title">{correct ? "Correct" : "Not yet"}</p>
       <p className="answer-label">{item.answerLabel}</p>
+      {!correct && item.acceptedForms && item.acceptedForms.length > 1 ? (
+        <p className="accepted-forms">Accepted: {item.acceptedForms.join(" · ")}</p>
+      ) : null}
       <p className="explanation">{explanation}</p>
       <button className="primary" type="button" onClick={onContinue}>
         Continue
@@ -196,10 +199,12 @@ function AnswerFields({
     );
   }
   return (
+    <>
+      {item.commandHint ? <p className="muted command-hint">{item.commandHint}</p> : null}
     <textarea
       className={item.format === "order-typed" ? "typed tall" : "typed"}
       value={text}
-      placeholder={item.format === "order-typed" ? "2, 1, 4, 3" : "Your answer"}
+      placeholder={item.format === "order-typed" ? "2, 1, 4, 3" : item.typed ? "Type the command" : "Your answer"}
       autoCapitalize="off"
       autoCorrect="off"
       spellCheck={false}
@@ -211,6 +216,7 @@ function AnswerFields({
         }
       }}
     />
+    </>
   );
 }
 
@@ -239,7 +245,7 @@ export function sessionNote(session: Session | null): string | null {
   if (!session) return null;
   if (session.kind === "drill") return `${session.cleared.length} cleared in this drill. A miss comes back. Miss an item twice and the attempt fails.`;
   if (session.kind === "mixed") return "First attempts count. 90% unlocks tomorrow's check.";
-  if (session.kind === "delayed") return "90% overall, and every typed item has to be right.";
+  if (session.kind === "delayed") return "90% overall, and every typed command or ordered-step item has to be right.";
   if (session.kind === "boss" || session.kind === "mock") return "90% to pass. A miss on mastered material goes back into review.";
   return null;
 }
