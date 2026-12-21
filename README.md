@@ -2,7 +2,7 @@
 
 Shane's offline study app for CompTIA A+ Core 1 (220-1201), A+ Core 2 (220-1202), Security+ (SY0-701, with an optional V8 preview), and the TryHackMe Cyber Security 101 path, including the Obsidian "From your notes" items. It is not affiliated with CompTIA, TryHackMe, or Professor Messer.
 
-The app is a phone-first mastery path. Each unit stays locked until the one before it is mastered, and mastery means a later-day delayed check, not a same-day lucky guess. Sessions are short. The study cards, flashcards, and questions are the full exam-grade set: 53 units, 181 study cards, 1,562 flashcards, and 764 questions.
+The app is a phone-first mastery path. Each unit stays locked until the one before it is mastered, and mastery means a later-day delayed check, not a same-day lucky guess. Sessions are short. The study cards, flashcards, and questions are the full exam-grade set: 53 units, 181 study cards, 1,562 flashcards, and 927 questions, including high-yield A+ 220-1201/220-1202 and Security+ SY0-701/SY0-801 items.
 
 ## How a unit is mastered
 

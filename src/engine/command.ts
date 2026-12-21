@@ -76,6 +76,8 @@ const WINDOWS_HEADS = new Set([
   "perfmon",
   "gpedit",
   "services",
+  "icacls",
+  "cacls",
 ]);
 
 const UNIX_HEADS = new Set([
@@ -139,6 +141,7 @@ const UNIX_HEADS = new Set([
   "tracepath",
   "dig",
   "nslookup",
+  "host",
   "ifconfig",
   "ip",
   "ss",
@@ -249,6 +252,12 @@ const FLAG_ALIASES: Record<string, Record<string, string>> = {
   grep: { "-r": "-r", "-R": "-r", "--recursive": "-r", "-i": "-i", "--ignore-case": "-i", "-h": "--help", "--help": "--help" },
   nmap: {},
   ping: { "-h": "--help", "--help": "--help" },
+  df: { "-h": "-h", "--human-readable": "-h" },
+  chown: { "-r": "-r", "--recursive": "-r" },
+  chmod: { "-r": "-r", "--recursive": "-r" },
+  dig: {},
+  nslookup: {},
+  host: { "-t": "-t" },
 };
 
 const VALUE_FLAGS: Record<string, Set<string>> = {
@@ -270,7 +279,12 @@ const VALUE_FLAGS: Record<string, Set<string>> = {
   hashcat: new Set(["-m", "-a", "-o"]),
   msfvenom: new Set(["-p", "-f", "-o", "-e"]),
   taskkill: new Set(["/pid", "/im", "-pid", "-im"]),
+  "stop-process": new Set(["-id", "-name"]),
   tasklist: new Set(["/fi", "-fi"]),
+  gpupdate: new Set(["/target", "-target"]),
+  nslookup: new Set(["-type", "-query", "-q"]),
+  host: new Set(["-t"]),
+  dig: new Set([]),
   chkdsk: new Set([]),
   ipconfig: new Set([]),
   netstat: new Set([]),
@@ -284,7 +298,7 @@ const VALUE_FLAGS: Record<string, Set<string>> = {
   python: new Set(["-m", "-c"]),
 };
 
-const CLUSTERABLE = new Set(["ls", "nc", "ncat", "netcat", "netstat", "ss", "ps", "tar", "grep"]);
+const CLUSTERABLE = new Set(["ls", "nc", "ncat", "netcat", "netstat", "ss", "ps", "tar", "grep", "df"]);
 
 const ATOMIC_FLAGS = new Set([
   "-sn",
@@ -365,13 +379,11 @@ export function isCommandQuestion(question: Question): boolean {
 }
 
 export function inferShell(prompt: string, answers: string[], unitId = ""): ShellFamily {
-  const blob = `${prompt} ${answers.join(" ")}`.toLowerCase();
   if (answers.some((answer) => /^[a-z][\w.]*\s*(==|eq)\s*\S+/i.test(answer.trim()))) return "filter";
-  if (/\bpowershell\b|\bcmdlet\b/.test(blob) || answers.some((answer) => isCmdlet(answer.trim().split(/\s+/)[0] ?? ""))) {
-    return "powershell";
-  }
-  if (/\bwindows\b|\bcommand prompt\b|\bcmd\b/.test(blob) || WINDOWS_UNITS.has(unitId)) return "windows";
-  if (/\blinux\b|\bmacos\b|\bbash\b|\bterminal\b|\bunix\b/.test(blob) || UNIX_UNITS.has(unitId)) return "unix";
+  if (/\bpowershell\b|\bcmdlet\b/.test(prompt.toLowerCase())) return "powershell";
+  if (/\bwindows\b|\bcommand prompt\b|\bcmd\b|\brun box\b/.test(prompt.toLowerCase()) || WINDOWS_UNITS.has(unitId)) return "windows";
+  if (/\blinux\b|\bmacos\b|\bbash\b|\bterminal\b|\bunix\b/.test(prompt.toLowerCase()) || UNIX_UNITS.has(unitId)) return "unix";
+  if (answers.some((answer) => isCmdlet(answer.trim().split(/\s+/)[0] ?? ""))) return "powershell";
   const heads = answers.flatMap((answer) => splitCommandList(answer).map((part) => headOf(part.split(/\s+/)[0] ?? "")));
   if (heads.some((head) => WINDOWS_HEADS.has(head) && !UNIX_HEADS.has(head))) return "windows";
   if (heads.some((head) => UNIX_HEADS.has(head) && !WINDOWS_HEADS.has(head))) return "unix";
@@ -576,9 +588,21 @@ function extraAccepts(accept: string, prompt: string, shell: ShellFamily): strin
     extras.push("nc -lvnp 4444", "nc -nlvp 4444", "nc -l -v -n -p 4444", "ncat -lvnp 4444", "netcat -lvnp 4444", "nc -lvnp 4444");
   }
   if (lower.startsWith("ufw ")) extras.push("ufw allow 22/tcp", "sudo ufw allow 22/tcp", "ufw allow 22", "ufw allow ssh", "sudo ufw allow ssh");
-  if (lower.includes("chkdsk")) extras.push("chkdsk /r", "chkdsk /f /r", "chkdsk -r", "chkdsk /r /f");
-  if (lower.includes("sfc")) extras.push("sfc /scannow", "sfc -scannow", "sfc.exe /scannow");
-  if (lower.includes("ipconfig")) extras.push("ipconfig /all", "ipconfig -all", "ipconfig.exe /all");
+  if (/\bchkdsk\b/.test(lower) && /\/r\b|-r\b/.test(lower) && !/\/f\b|-f\b/.test(prompt.toLowerCase())) {
+    extras.push("chkdsk /r", "chkdsk /f /r", "chkdsk -r", "chkdsk /r /f");
+  }
+  if (/\bsfc\b/.test(lower) && /scannow/.test(lower)) extras.push("sfc /scannow", "sfc -scannow", "sfc.exe /scannow", "sfc/scannow");
+  if (/\bipconfig\b/.test(lower) && /\/all\b|-all\b/.test(lower)) extras.push("ipconfig /all", "ipconfig -all", "ipconfig.exe /all", "ipconfig/all");
+  if (/\bipconfig\b/.test(lower) && /flushdns/.test(lower)) {
+    extras.push("ipconfig /flushdns", "ipconfig -flushdns", "ipconfig.exe /flushdns", "ipconfig/flushdns", "Clear-DnsClientCache");
+  }
+  if (/\bgpupdate\b/.test(lower) && /force/.test(lower)) extras.push("gpupdate /force", "gpupdate -force", "gpupdate.exe /force", "gpupdate/force");
+  if (/\bdism\b/.test(lower) && /restorehealth/.test(lower)) {
+    extras.push("DISM /Online /Cleanup-Image /RestoreHealth", "dism.exe /Online /Cleanup-Image /RestoreHealth");
+  }
+  if (/\bchmod\b/.test(lower) && /\b755\b/.test(lower)) extras.push("chmod 755 script.sh", "chmod 0755 script.sh", "sudo chmod 755 script.sh");
+  if (/\bdf\b/.test(lower)) extras.push("df -h", "df --human-readable");
+  if (/\bmsconfig\b/.test(lower)) extras.push("msconfig", "msconfig.exe");
   if (/\bping\b/i.test(prompt) && /windows/i.test(prompt)) extras.push(accept.replace(/-c\s+/i, "-n "));
   if (/\bping\b/i.test(prompt) && /linux|macos/i.test(prompt)) extras.push(accept.replace(/-n\s+/i, "-c "));
   for (const part of splitCommandList(accept)) extras.push(part);
