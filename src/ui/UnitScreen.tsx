@@ -94,7 +94,7 @@ export function UnitScreen({
       {!session && !view.blockedByReview && view.stage === "delayed" && !view.correctivePending ? (
         <GateAction
           title="Delayed check"
-          detail="Varied wording, reversed cards, and typed recall for ports, commands, acronyms, and ordered steps. 90%, with every typed item correct."
+          detail="Varied wording, reversed cards, typed command-line recall, and ordered steps. 90%, with every typed command and ordered-step item correct."
           label="Start delayed check"
           onClick={() => onApply(startDelayed(progress, unitId, now))}
         />

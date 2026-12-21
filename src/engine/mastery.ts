@@ -534,7 +534,7 @@ function finishDelayed(progress: Progress, unitId: string, unit: UnitRecord, ses
     unit.correctivePending = true;
     unit.correctiveItemIds = missed;
     unit.checkOpensOn = nextLocalDay(localDay(now));
-    const why = typedOk ? "90% is required." : "Every typed item has to be correct.";
+    const why = typedOk ? "90% is required." : "Every typed command and ordered-step item has to be correct.";
     unit.outcome = {
       code: "delayed-fail",
       passed: false,

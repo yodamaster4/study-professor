@@ -1,0 +1,615 @@
+import type { Question } from "../data/content";
+
+export type ShellFamily = "windows" | "powershell" | "unix" | "filter" | "any";
+
+const WINDOWS_HEADS = new Set([
+  "cd",
+  "chdir",
+  "dir",
+  "md",
+  "mkdir",
+  "rd",
+  "rmdir",
+  "copy",
+  "xcopy",
+  "robocopy",
+  "move",
+  "del",
+  "erase",
+  "ren",
+  "rename",
+  "type",
+  "more",
+  "cls",
+  "help",
+  "tree",
+  "format",
+  "chkdsk",
+  "sfc",
+  "dism",
+  "diskpart",
+  "gpupdate",
+  "gpresult",
+  "shutdown",
+  "ipconfig",
+  "ping",
+  "tracert",
+  "pathping",
+  "nslookup",
+  "netstat",
+  "net",
+  "netsh",
+  "hostname",
+  "whoami",
+  "winver",
+  "tasklist",
+  "taskkill",
+  "driverquery",
+  "systeminfo",
+  "bootrec",
+  "cipher",
+  "compact",
+  "attrib",
+  "find",
+  "findstr",
+  "where",
+  "echo",
+  "set",
+  "ver",
+  "vol",
+  "label",
+  "wmic",
+  "mmc",
+  "start",
+  "msinfo32",
+  "resmon",
+  "msconfig",
+  "regedit",
+  "cleanmgr",
+  "dfrgui",
+  "eventvwr",
+  "diskmgmt",
+  "taskschd",
+  "devmgmt",
+  "certmgr",
+  "lusrmgr",
+  "perfmon",
+  "gpedit",
+  "services",
+]);
+
+const UNIX_HEADS = new Set([
+  "ls",
+  "pwd",
+  "cd",
+  "cat",
+  "less",
+  "more",
+  "man",
+  "grep",
+  "egrep",
+  "fgrep",
+  "find",
+  "chmod",
+  "chown",
+  "chgrp",
+  "mv",
+  "cp",
+  "rm",
+  "mkdir",
+  "rmdir",
+  "touch",
+  "nano",
+  "vim",
+  "vi",
+  "head",
+  "tail",
+  "wc",
+  "sort",
+  "uniq",
+  "cut",
+  "awk",
+  "sed",
+  "ps",
+  "top",
+  "kill",
+  "df",
+  "du",
+  "free",
+  "uname",
+  "id",
+  "passwd",
+  "useradd",
+  "usermod",
+  "groupadd",
+  "umask",
+  "ln",
+  "tar",
+  "gzip",
+  "gunzip",
+  "zip",
+  "unzip",
+  "wget",
+  "curl",
+  "ssh",
+  "scp",
+  "sftp",
+  "ping",
+  "traceroute",
+  "tracepath",
+  "dig",
+  "nslookup",
+  "ifconfig",
+  "ip",
+  "ss",
+  "netstat",
+  "route",
+  "arp",
+  "hostname",
+  "whoami",
+  "sudo",
+  "su",
+  "apt",
+  "apt-get",
+  "dnf",
+  "yum",
+  "systemctl",
+  "service",
+  "journalctl",
+  "crontab",
+  "mount",
+  "umount",
+  "echo",
+  "export",
+  "alias",
+  "history",
+  "which",
+  "whereis",
+  "file",
+  "stat",
+  "chsh",
+  "python",
+  "python3",
+  "bash",
+  "sh",
+  "zsh",
+  "nc",
+  "ncat",
+  "netcat",
+  "ufw",
+  "iptables",
+  "nmap",
+  "tcpdump",
+  "hydra",
+  "gobuster",
+  "sqlmap",
+  "john",
+  "hashcat",
+  "msfconsole",
+  "msfvenom",
+  "unshadow",
+  "zip2john",
+  "rar2john",
+  "ssh2john",
+  "sha256sum",
+  "md5sum",
+  "gpg",
+  "ssh-keygen",
+  "clear",
+  "cls",
+  "dirb",
+  "hashid",
+  "hash-identifier",
+  "capa",
+  "exiftool",
+  "rlwrap",
+  "socat",
+  "stty",
+  "fg",
+  "bg",
+]);
+
+const WINDOWS_UNITS = new Set(["c2b", "c2c", "c2d", "c2i", "c2l", "t3", "t4"]);
+const UNIX_UNITS = new Set(["c2e", "t2", "t5", "t6", "t9", "t10", "tn3"]);
+
+const ALIAS_GROUPS = [
+  ["cls", "clear"],
+  ["md", "mkdir"],
+  ["rd", "rmdir"],
+  ["del", "erase"],
+  ["ren", "rename"],
+  ["cd", "chdir"],
+  ["nc", "ncat", "netcat"],
+  ["traceroute", "tracert"],
+  ["more", "less"],
+  ["python", "python3"],
+];
+
+const POWERSHELL_ALIASES: Record<string, string[]> = {
+  "get-childitem": ["gci", "ls", "dir"],
+  "set-location": ["sl", "cd", "chdir"],
+  "get-content": ["gc", "cat", "type"],
+  "copy-item": ["copy", "cp", "cpi"],
+  "move-item": ["move", "mv", "mi"],
+  "remove-item": ["del", "erase", "rd", "rmdir", "rm", "ri"],
+  "new-item": ["ni"],
+  "get-process": ["gps", "ps"],
+  "get-service": ["gsv"],
+  "get-help": ["help", "man"],
+  "get-command": ["gcm"],
+  "write-output": ["echo", "write"],
+  "select-object": ["select"],
+  "where-object": ["where", "?"],
+  "foreach-object": ["foreach", "%"],
+  "get-filehash": ["gfh"],
+};
+
+const FLAG_ALIASES: Record<string, Record<string, string>> = {
+  ls: { "-h": "--help", "--help": "--help", "-r": "-r", "-R": "-r", "--recursive": "-r" },
+  grep: { "-r": "-r", "-R": "-r", "--recursive": "-r", "-i": "-i", "--ignore-case": "-i", "-h": "--help", "--help": "--help" },
+  nmap: {},
+  ping: { "-h": "--help", "--help": "--help" },
+};
+
+const VALUE_FLAGS: Record<string, Set<string>> = {
+  nc: new Set(["-p", "-lport"]),
+  ncat: new Set(["-p"]),
+  netcat: new Set(["-p"]),
+  ping: new Set(["-n", "-c", "-w", "-i", "-t"]),
+  nmap: new Set(["-p", "-o", "-oN", "-oX", "-oG", "-iL", "-T"]),
+  grep: new Set(["-e", "-f", "-m", "-A", "-B", "-C"]),
+  find: new Set(["-name", "-iname", "-type", "-size", "-user", "-mtime"]),
+  chmod: new Set([]),
+  crontab: new Set(["-u"]),
+  ufw: new Set([]),
+  hydra: new Set(["-l", "-L", "-p", "-P", "-t", "-s"]),
+  gobuster: new Set(["-u", "-w", "-x", "-d", "-t", "-o"]),
+  sqlmap: new Set(["-u", "-r", "-D", "-T", "--level", "--risk"]),
+  tcpdump: new Set(["-i", "-w", "-r", "-c"]),
+  john: new Set(["--wordlist", "--format", "--rules"]),
+  hashcat: new Set(["-m", "-a", "-o"]),
+  msfvenom: new Set(["-p", "-f", "-o", "-e"]),
+  taskkill: new Set(["/pid", "/im", "-pid", "-im"]),
+  tasklist: new Set(["/fi", "-fi"]),
+  chkdsk: new Set([]),
+  ipconfig: new Set([]),
+  netstat: new Set([]),
+  shutdown: new Set(["/t", "-t", "/m", "-m"]),
+  format: new Set(["/fs", "-fs"]),
+  scp: new Set(["-P", "-i", "-p"]),
+  ssh: new Set(["-p", "-i", "-l"]),
+  curl: new Set(["-X", "-d", "-H", "-A", "-o", "-u", "-b", "-c"]),
+  wget: new Set(["-O", "-o", "-P"]),
+  python3: new Set(["-m", "-c"]),
+  python: new Set(["-m", "-c"]),
+};
+
+const CLUSTERABLE = new Set(["ls", "nc", "ncat", "netcat", "netstat", "ss", "ps", "tar", "grep"]);
+
+const ATOMIC_FLAGS = new Set([
+  "-sn",
+  "-ss",
+  "-st",
+  "-su",
+  "-sv",
+  "-sc",
+  "-sa",
+  "-o",
+  "-ox",
+  "-on",
+  "-og",
+  "-p-",
+  "-t4",
+  "-t5",
+  "--help",
+  "--version",
+  "--force",
+  "--wordlist",
+  "--format",
+  "--batch",
+  "--dbs",
+  "--dump",
+  "--wizard",
+  "--level",
+  "--risk",
+  "--tables",
+  "--columns",
+]);
+
+export function isAcronymToken(text: string): boolean {
+  return /^[A-Z0-9][A-Z0-9+./&-]{1,14}$/.test(text.trim());
+}
+
+export function splitCommandList(text: string): string[] {
+  return text
+    .split(/\s+\/\s+|,\s+|\s+and\s+/i)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function headOf(token: string): string {
+  return token.replace(/\.exe$/i, "").replace(/\.msc$/i, "").toLowerCase();
+}
+
+function isCmdlet(token: string): boolean {
+  return /^[A-Za-z]+-[A-Za-z][A-Za-z0-9]*$/.test(token);
+}
+
+function looksLikeSingleCommand(text: string): boolean {
+  const trimmed = text.trim().replace(/^\$\s+/, "");
+  if (!trimmed || trimmed.length > 120) return false;
+  if (isAcronymToken(trimmed)) return false;
+  if (trimmed.startsWith("#!")) return /^#!\s*\/\S+/.test(trimmed);
+  if (/^[a-z][\w.]*\s*(==|eq)\s*\S+/i.test(trimmed)) return true;
+  if (/[.!?]$/.test(trimmed) && !trimmed.startsWith("#!")) return false;
+  const first = trimmed.split(/\s+/)[0] ?? "";
+  if (/\.(msc|exe)$/i.test(first)) return true;
+  if (isCmdlet(first)) return true;
+  const head = headOf(first);
+  if (WINDOWS_HEADS.has(head) || UNIX_HEADS.has(head)) return true;
+  if (/^[a-z][\w.-]*$/i.test(head) && /(^|\s)(-{1,2}|\/)[A-Za-z0-9?]/.test(trimmed)) return true;
+  return false;
+}
+
+export function isCommandAnswer(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (looksLikeSingleCommand(trimmed)) return true;
+  const parts = splitCommandList(trimmed);
+  return parts.length > 1 && parts.every((part) => looksLikeSingleCommand(part));
+}
+
+export function isCommandQuestion(question: Question): boolean {
+  if (question.kind !== "t") return false;
+  return question.accept.some((accept) => isCommandAnswer(accept));
+}
+
+export function inferShell(prompt: string, answers: string[], unitId = ""): ShellFamily {
+  const blob = `${prompt} ${answers.join(" ")}`.toLowerCase();
+  if (answers.some((answer) => /^[a-z][\w.]*\s*(==|eq)\s*\S+/i.test(answer.trim()))) return "filter";
+  if (/\bpowershell\b|\bcmdlet\b/.test(blob) || answers.some((answer) => isCmdlet(answer.trim().split(/\s+/)[0] ?? ""))) {
+    return "powershell";
+  }
+  if (/\bwindows\b|\bcommand prompt\b|\bcmd\b/.test(blob) || WINDOWS_UNITS.has(unitId)) return "windows";
+  if (/\blinux\b|\bmacos\b|\bbash\b|\bterminal\b|\bunix\b/.test(blob) || UNIX_UNITS.has(unitId)) return "unix";
+  const heads = answers.flatMap((answer) => splitCommandList(answer).map((part) => headOf(part.split(/\s+/)[0] ?? "")));
+  if (heads.some((head) => WINDOWS_HEADS.has(head) && !UNIX_HEADS.has(head))) return "windows";
+  if (heads.some((head) => UNIX_HEADS.has(head) && !WINDOWS_HEADS.has(head))) return "unix";
+  return "any";
+}
+
+export function shellLabel(shell: ShellFamily): string {
+  if (shell === "windows") return "Windows Command Prompt";
+  if (shell === "powershell") return "PowerShell";
+  if (shell === "unix") return "Linux/macOS terminal";
+  if (shell === "filter") return "Wireshark display filter";
+  return "Command line";
+}
+
+export function commandPrompt(prompt: string, _shell: ShellFamily): string {
+  return prompt;
+}
+
+function stripPromptPrefix(value: string): string {
+  return value
+    .trim()
+    .replace(/^(?:[A-Za-z]:\\[^>]*>|PS\s+[^>]*>|\$|#|>)\s*/, "")
+    .replace(/^["']|["']$/g, "")
+    .trim();
+}
+
+function collapseSpace(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+function insertFlagSpace(value: string): string {
+  return value.replace(/^([A-Za-z0-9_.-]+)(\/[A-Za-z?])/i, "$1 $2").replace(/^(cd)\.\.$/i, "cd ..");
+}
+
+function tokenize(value: string): string[] {
+  const tokens: string[] = [];
+  const pattern = /"([^"]*)"|'([^']*)'|(\S+)/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(value))) tokens.push(match[1] ?? match[2] ?? match[3] ?? "");
+  return tokens.filter(Boolean);
+}
+
+function canonicalHead(head: string, shell: ShellFamily): string {
+  const clean = headOf(head);
+  for (const group of ALIAS_GROUPS) {
+    if (!group.includes(clean)) continue;
+    if (group.includes("tracert")) {
+      if (shell === "windows") return "tracert";
+      if (shell === "unix") return "traceroute";
+    }
+    if (group.includes("cls")) {
+      if (shell === "windows") return "cls";
+      if (shell === "unix") return "clear";
+    }
+    return group[0];
+  }
+  if (shell === "powershell" || shell === "any") {
+    for (const [cmdlet, aliases] of Object.entries(POWERSHELL_ALIASES)) {
+      if (clean === cmdlet || aliases.includes(clean)) return cmdlet;
+    }
+  }
+  return clean;
+}
+
+function normalizeFlagName(head: string, flag: string, shell: ShellFamily): string {
+  let name = flag;
+  if (shell === "windows" || shell === "powershell" || shell === "any") {
+    if (name.startsWith("/") && name.length > 1) name = `-${name.slice(1)}`;
+  }
+  const lower = name.toLowerCase();
+  const mapped = FLAG_ALIASES[head]?.[lower] ?? FLAG_ALIASES[head]?.[name];
+  if (mapped) return mapped;
+  if (lower === "-h" && (head === "ls" || head === "grep" || head === "curl")) return "--help";
+  return lower;
+}
+
+function expandCluster(head: string, flag: string): string[] {
+  if (!CLUSTERABLE.has(head)) return [flag];
+  if (!/^-[A-Za-z]{2,}$/.test(flag)) return [flag];
+  if (ATOMIC_FLAGS.has(flag.toLowerCase())) return [flag];
+  return flag
+    .slice(1)
+    .split("")
+    .map((letter) => `-${letter.toLowerCase()}`);
+}
+
+type ParsedCommand = { head: string; flags: string[]; args: string[]; raw: string };
+
+function parseCommand(value: string, shell: ShellFamily): ParsedCommand | null {
+  const cleaned = collapseSpace(insertFlagSpace(stripPromptPrefix(value)));
+  if (!cleaned) return null;
+  if (cleaned.startsWith("#!")) {
+    const interpreter = cleaned.replace(/^#!\s*/, "").toLowerCase();
+    return { head: "#!", flags: [], args: [interpreter], raw: cleaned };
+  }
+  if (shell === "filter" || /^[a-z][\w.]*\s*(==|eq)\s*\S+/i.test(cleaned)) {
+    const filter = cleaned.toLowerCase().replace(/\s+/g, "").replace(/eq/g, "==");
+    return { head: "filter", flags: [], args: [filter], raw: cleaned };
+  }
+  const tokens = tokenize(cleaned);
+  if (tokens.length === 0) return null;
+  let start = 0;
+  if (tokens[0].toLowerCase() === "sudo") start = 1;
+  if (start >= tokens.length) return null;
+  const head = canonicalHead(tokens[start], shell);
+  const flags: string[] = [];
+  const args: string[] = [];
+  const valueFlags = VALUE_FLAGS[head] ?? new Set<string>();
+  for (let index = start + 1; index < tokens.length; index++) {
+    const token = tokens[index];
+    const looksFlag = token.startsWith("-") || ((shell === "windows" || shell === "any" || shell === "powershell") && token.startsWith("/") && token.length > 1);
+    if (!looksFlag) {
+      args.push(shell === "unix" ? token : token.toLowerCase());
+      continue;
+    }
+    const normalized = normalizeFlagName(head, token, shell);
+    const expanded = expandCluster(head, normalized);
+    for (const flag of expanded) {
+      const takesValue = valueFlags.has(flag) || valueFlags.has(flag.toLowerCase());
+      if (takesValue && tokens[index + 1] && !tokens[index + 1].startsWith("-") && !tokens[index + 1].startsWith("/")) {
+        flags.push(`${flag}=${shell === "unix" ? tokens[index + 1] : tokens[index + 1].toLowerCase()}`);
+        index += 1;
+      } else {
+        flags.push(flag);
+      }
+    }
+  }
+  flags.sort();
+  return { head, flags, args, raw: cleaned };
+}
+
+function parsedKey(parsed: ParsedCommand): string {
+  return `${parsed.head}|${parsed.flags.join(",")}|${parsed.args.join(" ")}`;
+}
+
+function pingFamily(parsed: ParsedCommand, shell: ShellFamily): ParsedCommand {
+  if (parsed.head !== "ping") return parsed;
+  const flags = parsed.flags.map((flag) => {
+    if (shell === "any" && (flag.startsWith("-n=") || flag.startsWith("-c="))) return flag.replace(/^-[nc]=/, "-count=");
+    return flag;
+  });
+  flags.sort();
+  return { ...parsed, flags };
+}
+
+function chkdskFamily(parsed: ParsedCommand): ParsedCommand {
+  if (parsed.head !== "chkdsk") return parsed;
+  const flags = new Set(parsed.flags);
+  if (flags.has("-r")) flags.add("-f");
+  return { ...parsed, flags: [...flags].sort() };
+}
+
+function ufwFamily(parsed: ParsedCommand): ParsedCommand {
+  if (parsed.head !== "ufw") return parsed;
+  const args = parsed.args.map((arg) => arg.replace(/\/tcp$/i, "").replace(/^ssh$/i, "22").replace(/^openssh$/i, "22"));
+  return { ...parsed, args };
+}
+
+function ncFamily(parsed: ParsedCommand): ParsedCommand {
+  if (parsed.head !== "nc" && parsed.head !== "ncat" && parsed.head !== "netcat") return parsed;
+  const flags = new Set(parsed.flags.filter((flag) => !flag.startsWith("-p=")));
+  const portFlag = parsed.flags.find((flag) => flag.startsWith("-p="));
+  const args = parsed.args.slice();
+  if (portFlag) args.unshift(portFlag.slice(3));
+  return { ...parsed, head: "nc", flags: [...flags].sort(), args };
+}
+
+function dirHiddenFamily(parsed: ParsedCommand): ParsedCommand {
+  if (parsed.head !== "dir" && parsed.head !== "get-childitem" && parsed.head !== "ls") return parsed;
+  const flags = parsed.flags.map((flag) => (flag === "-ah" || flag === "-a" ? "-a" : flag === "-force" ? "-a" : flag));
+  const head = parsed.head === "dir" ? "dir" : parsed.head;
+  return { ...parsed, head, flags: [...new Set(flags)].sort() };
+}
+
+function variantsOf(parsed: ParsedCommand, shell: ShellFamily): string[] {
+  const families = [parsed, pingFamily(parsed, shell), chkdskFamily(parsed), ufwFamily(parsed), ncFamily(parsed), dirHiddenFamily(parsed)];
+  return [...new Set(families.map(parsedKey))];
+}
+
+export function commandsMatch(input: string, accept: string, shell: ShellFamily): boolean {
+  const left = parseCommand(input, shell);
+  const right = parseCommand(accept, shell);
+  if (!left || !right) return false;
+  const leftKeys = new Set(variantsOf(left, shell));
+  return variantsOf(right, shell).some((key) => leftKeys.has(key));
+}
+
+function extraAccepts(accept: string, prompt: string, shell: ShellFamily): string[] {
+  const extras = [accept];
+  const lower = accept.toLowerCase();
+  if (lower === "dir /a" || lower === "dir/a") {
+    extras.push("dir /a", "dir -a", "dir /A", "dir/a", "dir /ah");
+    if (shell !== "windows") extras.push("ls -a", "ls -la", "Get-ChildItem -Force");
+    else extras.push("Get-ChildItem -Force", "gci -Force", "ls -Force", "dir -Force");
+  }
+  if (lower === "whoami") extras.push("whoami.exe");
+  if (lower.startsWith("msinfo32")) extras.push("msinfo32", "msinfo32.exe", "start msinfo32");
+  if (lower.startsWith("crontab")) extras.push("crontab -e", "sudo crontab -e");
+  if (lower.startsWith("#!")) extras.push("#!/bin/bash", "#! /bin/bash", "#!/usr/bin/bash", "#!/usr/bin/env bash");
+  if (lower.includes("tcp.port")) extras.push("tcp.port == 80", "tcp.port==80", "tcp.port eq 80");
+  if (lower.startsWith("nc ") || lower.startsWith("ncat ") || lower.startsWith("netcat ")) {
+    extras.push("nc -lvnp 4444", "nc -nlvp 4444", "nc -l -v -n -p 4444", "ncat -lvnp 4444", "netcat -lvnp 4444", "nc -lvnp 4444");
+  }
+  if (lower.startsWith("ufw ")) extras.push("ufw allow 22/tcp", "sudo ufw allow 22/tcp", "ufw allow 22", "ufw allow ssh", "sudo ufw allow ssh");
+  if (lower.includes("chkdsk")) extras.push("chkdsk /r", "chkdsk /f /r", "chkdsk -r", "chkdsk /r /f");
+  if (lower.includes("sfc")) extras.push("sfc /scannow", "sfc -scannow", "sfc.exe /scannow");
+  if (lower.includes("ipconfig")) extras.push("ipconfig /all", "ipconfig -all", "ipconfig.exe /all");
+  if (/\bping\b/i.test(prompt) && /windows/i.test(prompt)) extras.push(accept.replace(/-c\s+/i, "-n "));
+  if (/\bping\b/i.test(prompt) && /linux|macos/i.test(prompt)) extras.push(accept.replace(/-n\s+/i, "-c "));
+  for (const part of splitCommandList(accept)) extras.push(part);
+  return [...new Set(extras.map((item) => collapseSpace(item)).filter(Boolean))];
+}
+
+export function expandCommandAccepts(accepts: string[], prompt: string, unitId = ""): string[] {
+  const shell = inferShell(prompt, accepts, unitId);
+  const expanded = accepts.flatMap((accept) => extraAccepts(accept, prompt, shell));
+  return [...new Set(expanded)];
+}
+
+export function gradeCommandAnswer(input: string, accepts: string[], prompt: string, unitId = ""): boolean {
+  const typed = collapseSpace(stripPromptPrefix(input));
+  if (!typed) return false;
+  const shell = inferShell(prompt, accepts, unitId);
+  const expanded = expandCommandAccepts(accepts, prompt, unitId);
+  if (expanded.some((accept) => commandsMatch(typed, accept, shell))) return true;
+  if (shell === "windows" || shell === "any" || shell === "powershell") {
+    if (expanded.some((accept) => commandsMatch(typed, accept, "powershell"))) return true;
+  }
+  return false;
+}
+
+export function acceptedCommandForms(accepts: string[], prompt: string, unitId = ""): string[] {
+  const expanded = expandCommandAccepts(accepts, prompt, unitId);
+  const preferred = [...accepts, ...expanded];
+  const unique: string[] = [];
+  for (const form of preferred) {
+    if (!unique.some((item) => item.toLowerCase() === form.toLowerCase())) unique.push(form);
+    if (unique.length >= 8) break;
+  }
+  return unique;
+}

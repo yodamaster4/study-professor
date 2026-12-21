@@ -7,9 +7,9 @@ The app is a phone-first mastery path. Each unit stays locked until the one befo
 ## How a unit is mastered
 
 1. **Teach.** Read every study card, then answer 2–3 recall prompts.
-2. **Drill.** Answer every question in its own format (choice, typed, order, or match) and actively recall the flashcards. A miss comes back. Miss an item twice and that attempt fails. Two failed attempts return you to the missed study cards.
+2. **Drill.** Answer every question in its own format (choice, command-line typed, order, or match) and actively recall the flashcards. Free-text typing is used only for command prompt and terminal commands. Definitions, ports, acronyms, and other facts are multiple choice. A miss comes back. Miss an item twice and that attempt fails. Two failed attempts return you to the missed study cards.
 3. **Mixed retrieval.** Same day. About two thirds of the questions come from this unit and one third from earlier mastered units in the track. 90% or better on first attempts. Under 90% sends the misses back to the drill.
-4. **Delayed check.** Opens the next calendar day. Reversed cards, reworded questions, and typed recall for ports, commands, acronyms, and ordered steps. 90% or better, and every typed item correct. A miss waits until the next day.
+4. **Delayed check.** Opens the next calendar day. Reversed cards, reworded questions, typed command-line recall, and ordered steps. 90% or better, and every typed command or ordered-step item correct. A miss waits until the next day. Command grading accepts equivalent flags, aliases, and spacing.
 
 Only a passed delayed check marks the unit mastered and opens the next unit. When every unit in an exam domain is mastered, a domain boss (15–20 questions, 90%) opens before the next domain. After every boss in a track, a 30-minute mock in exam proportions opens. Falling short sends the weakest units back into review. The Security+ V8 unit is an optional preview after SY0-701 and does not block the mock.
 
