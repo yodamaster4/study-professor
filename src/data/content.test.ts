@@ -11,13 +11,13 @@ describe("study content", () => {
       units: 53,
       cards: 181,
       flashes: 1562,
-      questions: 764,
+      questions: 927,
       notesQ: 134,
       notesL: 227,
-      chars: 222772,
+      chars: 308491,
     });
     const bytes = readFileSync(fileURLToPath(new URL("./units.json", import.meta.url)));
-    expect(createHash("sha256").update(bytes).digest("hex")).toBe("58ff1e75594897ddc3ee41d9f372a647125fed1c9cc6cbeaf06a2e54fd47f650");
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe("f7a48adf4d65b580340d5d034b5781488c950563fc101378f5a518f70847802b");
   });
 
   it("keeps exam-grade wording and the quick reference", () => {
@@ -35,6 +35,10 @@ describe("study content", () => {
     expect(tracks.map((track) => track.key)).toEqual(["c1", "c2", "sec", "thm"]);
     expect(domains.filter((domain) => domain.optional).map((domain) => domain.id)).toEqual(["sec:new version"]);
     expect(flashcardsOf("c1a")).toHaveLength(27);
-    expect(units.reduce((sum, unit) => sum + unit.questions.length, 0)).toBe(764);
+    expect(units.reduce((sum, unit) => sum + unit.questions.length, 0)).toBe(927);
+    const added = units.flatMap((unit) => unit.questions.filter((question) => question.id.includes("-x")));
+    expect(added).toHaveLength(163);
+    expect(added.filter((question) => question.kind === "t")).toHaveLength(16);
+    expect(units.find((unit) => unit.id === "s8")?.questions.filter((question) => question.id.includes("-x"))).toHaveLength(6);
   });
 });

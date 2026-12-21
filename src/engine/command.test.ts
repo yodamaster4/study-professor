@@ -82,6 +82,45 @@ describe("command equivalence grading", () => {
     expect(gradeCommandAnswer("ipconfig", ["dir /a"], "hidden files", "c2c")).toBe(false);
     expect(gradeCommandAnswer("ls", ["whoami"], "current user", "c2c")).toBe(false);
   });
+
+  it("grades the new A+ command-line questions with listed variants and OS hints", () => {
+    const cases: { id: string; ok: string[]; bad: string[]; hint: RegExp }[] = [
+      { id: "c2b-x04", ok: ["msconfig", "MSCONFIG.EXE"], bad: ["msinfo32"], hint: /Windows Command Prompt/ },
+      { id: "c2c-x01", ok: ["sfc /scannow", "sfc -scannow", "SFC /SCANNOW"], bad: ["dism /online /cleanup-image /restorehealth"], hint: /Windows Command Prompt/ },
+      { id: "c2c-x02", ok: ["DISM /Online /Cleanup-Image /RestoreHealth", "dism /restorehealth /online /cleanup-image"], bad: ["sfc /scannow"], hint: /Windows Command Prompt/ },
+      { id: "c2c-x03", ok: ["chkdsk C: /f", "chkdsk /f c:"], bad: ["chkdsk C: /r", "chkdsk /r"], hint: /Windows Command Prompt/ },
+      { id: "c2c-x04", ok: ["gpupdate /force", "gpupdate /force /target:computer"], bad: ["gpresult /r"], hint: /Windows Command Prompt/ },
+      { id: "c2c-x05", ok: ["netstat -ano", "netstat -a -n -o", "netstat -aon"], bad: ["netstat -an"], hint: /Windows Command Prompt/ },
+      { id: "c2c-x06", ok: ["ipconfig /all", "ipconfig -all"], bad: ["ipconfig /flushdns"], hint: /Windows Command Prompt/ },
+      { id: "c2c-x07", ok: ["ipconfig /flushdns", "ipconfig -flushdns", "Clear-DnsClientCache"], bad: ["ipconfig /all"], hint: /Windows Command Prompt/ },
+      { id: "c2c-x08", ok: ["robocopy D:\\Data E:\\Backup /e", "robocopy D:\\Data E:\\Backup /E"], bad: ["robocopy D:\\Data E:\\Backup /s"], hint: /Windows Command Prompt/ },
+      { id: "c2c-x09", ok: ["icacls C:\\Reports", "icacls c:\\reports"], bad: ["attrib C:\\Reports"], hint: /Windows Command Prompt/ },
+      { id: "c2c-x11", ok: ["taskkill /pid 4820 /f", "taskkill /F /PID 4820", "Stop-Process -Id 4820 -Force"], bad: ["taskkill /pid 1 /f"], hint: /Windows Command Prompt/ },
+      { id: "c2e-x01", ok: ["chmod 755 script.sh", "chmod 0755 script.sh", "sudo chmod 755 script.sh"], bad: ["chmod 644 script.sh"], hint: /Linux\/macOS terminal/ },
+      { id: "c2e-x02", ok: ["sudo chown -R webadmin:www-data /var/www", "sudo chown --recursive webadmin:www-data /var/www"], bad: ["chown webadmin /var/www"], hint: /Linux\/macOS terminal/ },
+      { id: "c2e-x04", ok: ["df -h", "df --human-readable"], bad: ["df"], hint: /Linux\/macOS terminal/ },
+      { id: "c2e-x05", ok: ["ps aux", "ps -ef"], bad: ["ps"], hint: /Linux\/macOS terminal/ },
+      { id: "c2e-x06", ok: ["dig example.com MX", "dig MX example.com", "nslookup -type=mx example.com", "host -t mx example.com"], bad: ["dig example.com A"], hint: /Linux\/macOS terminal/ },
+    ];
+    for (const row of cases) {
+      const question = getQuestion(row.id);
+      expect(question.kind).toBe("t");
+      if (question.kind !== "t") throw new Error(`missing ${row.id}`);
+      expect(isCommandQuestion(question)).toBe(true);
+      const presented = presentItem({ id: row.id, format: "t" }, 3);
+      expect(presented.typed).toBe(true);
+      expect(presented.commandHint).toMatch(row.hint);
+      for (const accept of question.accept) {
+        expect(gradeCommandAnswer(accept, question.accept, question.prompt, presented.unitId)).toBe(true);
+      }
+      for (const value of row.ok) {
+        expect(gradeCommandAnswer(value, question.accept, question.prompt, presented.unitId)).toBe(true);
+      }
+      for (const value of row.bad) {
+        expect(gradeCommandAnswer(value, question.accept, question.prompt, presented.unitId)).toBe(false);
+      }
+    }
+  });
 });
 
 describe("typed input is limited to command-line items", () => {
@@ -89,10 +128,35 @@ describe("typed input is limited to command-line items", () => {
     const typedQuestions = units.flatMap((unit) => unit.questions.filter((question) => question.kind === "t"));
     const commandQuestions = typedQuestions.filter((question) => isCommandQuestion(question));
     const convertedQuestions = typedQuestions.filter((question) => !isCommandQuestion(question));
-    expect(typedQuestions.length).toBe(30);
+    expect(typedQuestions.length).toBe(46);
     expect(convertedQuestions.length).toBeGreaterThan(0);
     expect(commandQuestions.map((question) => question.id).sort()).toEqual(
-      ["c2b-10", "c2c-11", "c2c-13", "t10-13", "t2-14", "t4-14", "t5-17", "t9-7"].sort(),
+      [
+        "c2b-10",
+        "c2b-x04",
+        "c2c-11",
+        "c2c-13",
+        "c2c-x01",
+        "c2c-x02",
+        "c2c-x03",
+        "c2c-x04",
+        "c2c-x05",
+        "c2c-x06",
+        "c2c-x07",
+        "c2c-x08",
+        "c2c-x09",
+        "c2c-x11",
+        "c2e-x01",
+        "c2e-x02",
+        "c2e-x04",
+        "c2e-x05",
+        "c2e-x06",
+        "t10-13",
+        "t2-14",
+        "t4-14",
+        "t5-17",
+        "t9-7",
+      ].sort(),
     );
 
     for (const question of convertedQuestions) {
