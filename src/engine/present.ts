@@ -59,7 +59,31 @@ export function isTypedFormat(format: Format): boolean {
 }
 
 export function normalizeAnswer(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return value
+    .toLowerCase()
+    .replace(/[\u2010-\u2015\u2212]/g, "-")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+export function compactAnswer(value: string): string {
+  return normalizeAnswer(value).replace(/\s+/g, "");
+}
+
+export function keywordTokens(value: string): string[] {
+  return normalizeAnswer(value).split(" ").filter(Boolean);
+}
+
+export function keywordAnswersMatch(input: string, accepts: string[]): boolean {
+  const typed = compactAnswer(input);
+  if (!typed) return false;
+  const inputTokens = new Set(keywordTokens(input));
+  return accepts.some((accept) => {
+    if (compactAnswer(accept) === typed) return true;
+    const needed = keywordTokens(accept);
+    return needed.length > 0 && needed.every((token) => inputTokens.has(token));
+  });
 }
 
 export function flashDrillFormat(_front: string, back: string): Format {
@@ -140,7 +164,7 @@ function preferredAccept(accepts: string[]): string {
 }
 
 function sameChoice(left: string, right: string): boolean {
-  return normalizeAnswer(left) === normalizeAnswer(right);
+  return compactAnswer(left) === compactAnswer(right);
 }
 
 function distractors(correct: string, pool: string[], seed: number): string[] {
@@ -408,7 +432,11 @@ export function gradeItem(item: Presented, input: UserInput): { correct: boolean
   }
   if (item.format === "t" || item.format === "flash-typed" || item.format === "reversed-typed") {
     if (input.type !== "text") return { correct: false, proven: true };
-    const correct = gradeCommandAnswer(input.value, item.accept ?? [], item.prompt, item.unitId);
+    const accepts = item.accept ?? [];
+    const commandItem = accepts.some((accept) => isCommandAnswer(accept));
+    const correct = commandItem
+      ? gradeCommandAnswer(input.value, accepts, item.prompt, item.unitId)
+      : keywordAnswersMatch(input.value, accepts);
     return { correct, proven: true };
   }
   if (item.format === "o") {

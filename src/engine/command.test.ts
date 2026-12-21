@@ -11,6 +11,8 @@ import {
   buildMixedSpecs,
   buildMockSpecs,
   drillFormatFor,
+  keywordAnswersMatch,
+  normalizeAnswer,
   presentItem,
   resolveFormat,
 } from "./present";
@@ -37,6 +39,55 @@ describe("command detection", () => {
     expect(isCommandAnswer("ctrl+shift+esc")).toBe(false);
     expect(isCommandAnswer(".ps1")).toBe(false);
     expect(isCommandAnswer("tethering")).toBe(false);
+  });
+
+  it("never treats hyphenated hardware, acronyms, or IT terms as commands", () => {
+    const terms = [
+      "Micro-USB",
+      "mini-USB",
+      "Micro-USB / mini-USB",
+      "USB-C",
+      "Wi-Fi",
+      "Wi-Fi analyzer",
+      "Peer-to-peer",
+      "Man-in-the-middle",
+      "Zero-trust",
+      "Read-only",
+      "Plug-and-play",
+      "Hot-swappable",
+      "Link-local",
+      "Mini-LED",
+      "Micro-ATX",
+      "Mini-ITX",
+      "Zero-day",
+      "On-premises",
+      "Fail-open",
+      "Fail-closed",
+      "Diffie-Hellman",
+      "Cat 5e",
+      "Cat 6",
+      "Cat 8",
+      "Type 1 hypervisor",
+      "Touch screen / digitizer",
+      "Frequent shutdowns",
+      "Requirements",
+    ];
+    for (const term of terms) expect(isCommandAnswer(term)).toBe(false);
+  });
+});
+
+describe("keyword punctuation matching", () => {
+  it("treats hyphens, dashes, punctuation, and spacing as optional", () => {
+    expect(normalizeAnswer("Micro-USB")).toBe(normalizeAnswer("Micro USB"));
+    expect(normalizeAnswer("Wi-Fi")).toBe(normalizeAnswer("Wi Fi"));
+    expect(normalizeAnswer("USB-C")).toBe(normalizeAnswer("USB C"));
+    expect(keywordAnswersMatch("Micro USB", ["Micro-USB", "mini-USB"])).toBe(true);
+    expect(keywordAnswersMatch("Micro-USB", ["Micro-USB"])).toBe(true);
+    expect(keywordAnswersMatch("Micro USB B", ["Micro-USB"])).toBe(true);
+    expect(keywordAnswersMatch("mini USB", ["Micro-USB", "mini-USB"])).toBe(true);
+    expect(keywordAnswersMatch("USB C", ["USB-C"])).toBe(true);
+    expect(keywordAnswersMatch("Wi Fi", ["Wi-Fi"])).toBe(true);
+    expect(keywordAnswersMatch("USB", ["Micro-USB"])).toBe(false);
   });
 });
 
@@ -221,6 +272,72 @@ describe("typed input is limited to command-line items", () => {
     expect(recoveryItem.prompt).toBe("Recovery partition");
     expect(recoveryItem.typed).toBe(false);
     expect(recoveryItem.options).toContain("Hidden partition to restore factory image.");
+
+    const microUsb = flashcardsOf("c1a").find((flash) => flash.front === "Micro-USB / mini-USB");
+    expect(microUsb).toBeTruthy();
+    if (!microUsb) throw new Error("missing Micro-USB card");
+    expect(isCommandAnswer(microUsb.front)).toBe(false);
+    expect(drillFormatFor(microUsb.id)).toBe("flash-mc");
+    const microUsbItem = presentItem({ id: microUsb.id, format: "reversed-typed" }, 5);
+    expect(microUsbItem.typed).toBe(false);
+    expect(microUsbItem.commandHint).toBeUndefined();
+    expect(microUsbItem.prompt).toBe("Older non-reversible connectors on Android phones and accessories.");
+    expect(microUsbItem.options).toContain("Micro-USB / mini-USB");
+    expect(microUsbItem.prompt.toLowerCase()).not.toMatch(/type the command/);
+  });
+
+  it("keeps every remaining typed bank question and flashcard as a real command", () => {
+    const commandQuestions = units.flatMap((unit) => unit.questions.filter((question) => question.kind === "t" && isCommandQuestion(question)));
+    expect(commandQuestions.map((question) => question.id).sort()).toEqual(
+      [
+        "c2b-10",
+        "c2b-x04",
+        "c2c-11",
+        "c2c-13",
+        "c2c-x01",
+        "c2c-x02",
+        "c2c-x03",
+        "c2c-x04",
+        "c2c-x05",
+        "c2c-x06",
+        "c2c-x07",
+        "c2c-x08",
+        "c2c-x09",
+        "c2c-x11",
+        "c2e-x01",
+        "c2e-x02",
+        "c2e-x04",
+        "c2e-x05",
+        "c2e-x06",
+        "t10-13",
+        "t2-14",
+        "t4-14",
+        "t5-17",
+        "t9-7",
+      ].sort(),
+    );
+
+    const typedFlashes = units.flatMap((unit) =>
+      flashcardsOf(unit.id).filter((flash) => isCommandAnswer(flash.front) || isCommandAnswer(flash.back)),
+    );
+    expect(typedFlashes.length).toBeGreaterThan(20);
+    for (const flash of typedFlashes) {
+      const text = isCommandAnswer(flash.front) ? flash.front : flash.back;
+      expect(isCommandAnswer(text)).toBe(true);
+      expect(text).not.toMatch(/Micro-USB|mini-USB|USB-C|Wi-Fi|Read-only|Zero-trust|Cat [568]/);
+      const presented = presentItem({ id: flash.id, format: isCommandAnswer(flash.front) ? "reversed-typed" : "flash-typed" }, 9);
+      expect(presented.typed).toBe(true);
+      expect(presented.commandHint).toBeTruthy();
+    }
+
+    for (const unit of units) {
+      for (const flash of flashcardsOf(unit.id)) {
+        if (isCommandAnswer(flash.front) || isCommandAnswer(flash.back)) continue;
+        const presented = presentItem({ id: flash.id, format: "reversed-typed" }, 2);
+        expect(presented.typed).toBe(false);
+        expect(presented.commandHint).toBeUndefined();
+      }
+    }
   });
 
   it("never assigns typed free-text to non-command items in mixed, delayed, boss, mock, or review formats", () => {

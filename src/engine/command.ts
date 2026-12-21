@@ -330,6 +330,98 @@ const ATOMIC_FLAGS = new Set([
   "--columns",
 ]);
 
+const POWERSHELL_VERBS = new Set([
+  "add",
+  "clear",
+  "compare",
+  "connect",
+  "convertfrom",
+  "convertto",
+  "copy",
+  "disable",
+  "disconnect",
+  "enable",
+  "enter",
+  "exit",
+  "export",
+  "find",
+  "foreach",
+  "get",
+  "group",
+  "import",
+  "install",
+  "invoke",
+  "measure",
+  "move",
+  "new",
+  "out",
+  "read",
+  "receive",
+  "register",
+  "remove",
+  "rename",
+  "resolve",
+  "restart",
+  "restore",
+  "resume",
+  "save",
+  "select",
+  "send",
+  "set",
+  "sort",
+  "split",
+  "start",
+  "stop",
+  "suspend",
+  "test",
+  "uninstall",
+  "unregister",
+  "update",
+  "where",
+  "write",
+]);
+
+const AMBIGUOUS_BARE_HEADS = new Set(["format", "services", "tree"]);
+
+const COMMAND_SUBCOMMANDS: Record<string, Set<string>> = {
+  apt: new Set(["update", "install", "upgrade", "remove", "search", "list"]),
+  "apt-get": new Set(["update", "install", "upgrade", "remove", "search"]),
+  dnf: new Set(["install", "upgrade", "remove", "search"]),
+  gobuster: new Set(["dir", "dns", "vhost"]),
+  host: new Set(["-t"]),
+  ip: new Set(["addr", "address", "link", "route", "a", "r"]),
+  net: new Set(["use", "user", "start", "stop", "view", "share", "localgroup"]),
+  ps: new Set(["aux", "ef", "ax"]),
+  service: new Set(["--status-all"]),
+  systemctl: new Set(["start", "stop", "enable", "disable", "status", "restart"]),
+  ufw: new Set(["allow", "deny", "enable", "disable", "status", "delete", "reject"]),
+  yum: new Set(["install", "upgrade", "remove", "search"]),
+};
+
+const COMMAND_BARE_ARGS: Record<string, Set<string>> = {
+  dig: new Set(["a", "aaaa", "mx", "ns", "txt", "cname", "soa", "ptr", "any"]),
+  host: new Set(["a", "aaaa", "mx", "ns", "txt", "cname", "soa", "ptr"]),
+  nslookup: new Set(["a", "aaaa", "mx", "ns", "txt", "cname", "soa", "ptr"]),
+  ps: new Set(["aux", "ef"]),
+};
+
+const DNS_RECORD_TYPES = new Set(["a", "aaaa", "mx", "ns", "txt", "cname", "soa", "ptr", "any"]);
+
+const NUMERIC_ARG_HEADS = new Set([
+  "chmod",
+  "hashcat",
+  "hydra",
+  "kill",
+  "nc",
+  "ncat",
+  "netcat",
+  "nmap",
+  "ping",
+  "shutdown",
+  "taskkill",
+  "ufw",
+]);
+
 export function isAcronymToken(text: string): boolean {
   return /^[A-Z0-9][A-Z0-9+./&-]{1,14}$/.test(text.trim());
 }
@@ -346,31 +438,89 @@ function headOf(token: string): string {
 }
 
 function isCmdlet(token: string): boolean {
-  return /^[A-Za-z]+-[A-Za-z][A-Za-z0-9]*$/.test(token);
+  const match = token.match(/^([A-Z][a-z]+)-([A-Z][A-Za-z0-9]*)$/);
+  if (!match) return false;
+  if (!POWERSHELL_VERBS.has(match[1].toLowerCase())) return false;
+  return /[a-z]/.test(match[2]);
+}
+
+function tokenizeCommand(text: string): string[] {
+  const tokens: string[] = [];
+  const pattern = /"([^"]*)"|'([^']*)'|(\S+)/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text))) tokens.push(match[1] ?? match[2] ?? match[3] ?? "");
+  return tokens.filter(Boolean);
+}
+
+function isShebangCommand(text: string): boolean {
+  return /^#!\s*\/\S+$/.test(text.trim());
+}
+
+function isWiresharkFilter(text: string): boolean {
+  return /^[A-Za-z][\w-]*(?:\.[\w-]+)+\s*(?:==|!=|>=|<=|>|<|\beq\b|\bne\b|\bcontains\b|\bmatches\b)\s*\S+$/i.test(text.trim());
+}
+
+function isKnownCommandHead(head: string): boolean {
+  return WINDOWS_HEADS.has(head) || UNIX_HEADS.has(head) || head === "sudo";
+}
+
+function isCliToken(token: string, head: string): boolean {
+  if (!token || token === "/") return token === "/";
+  if (token.startsWith("-") || (token.startsWith("/") && token.length > 1)) return true;
+  if (/^["'].*["']$/.test(token)) return true;
+  if (/[\\/@:=+.~]/.test(token)) return true;
+  if (/^\d+(?:\.\d+)?(?:\/[A-Za-z]+)?$/.test(token)) return NUMERIC_ARG_HEADS.has(head) || token.includes("/");
+  if (/^[A-Za-z]:$/.test(token)) return true;
+  if (/^[0-7]{3,4}$/.test(token) && (head === "chmod" || head === "chown")) return true;
+  if (COMMAND_SUBCOMMANDS[head]?.has(token.toLowerCase())) return true;
+  if (COMMAND_BARE_ARGS[head]?.has(token.toLowerCase())) return true;
+  if (DNS_RECORD_TYPES.has(token.toLowerCase()) && (head === "dig" || head === "host" || head === "nslookup")) return true;
+  if (/^[0-7]{3,4}$/.test(token)) return true;
+  if (/^[ugoa]*[+\-=][rwx]+(?:,[ugoa]*[+\-=][rwx]+)*$/.test(token)) return true;
+  return false;
 }
 
 function looksLikeSingleCommand(text: string): boolean {
   const trimmed = text.trim().replace(/^\$\s+/, "");
   if (!trimmed || trimmed.length > 120) return false;
+  if (isShebangCommand(trimmed)) return true;
+  if (isWiresharkFilter(trimmed)) return true;
   if (isAcronymToken(trimmed)) return false;
-  if (trimmed.startsWith("#!")) return /^#!\s*\/\S+/.test(trimmed);
-  if (/^[a-z][\w.]*\s*(==|eq)\s*\S+/i.test(trimmed)) return true;
-  if (/[.!?]$/.test(trimmed) && !trimmed.startsWith("#!")) return false;
-  const first = trimmed.split(/\s+/)[0] ?? "";
-  if (/\.(msc|exe)$/i.test(first)) return true;
-  if (isCmdlet(first)) return true;
+  if (/[.!?]$/.test(trimmed)) return false;
+  const tokens = tokenizeCommand(trimmed);
+  if (tokens.length === 0) return false;
+  let index = 0;
+  if (tokens[0].toLowerCase() === "sudo") {
+    if (tokens.length === 1) return true;
+    index = 1;
+  }
+  const first = tokens[index] ?? "";
+  if (/\.(msc|exe)$/i.test(first) && tokens.length === index + 1) return true;
+  if (isCmdlet(first)) {
+    return tokens.slice(index + 1).every((token) => isCliToken(token, headOf(first)) || isCmdlet(token));
+  }
   const head = headOf(first);
-  if (WINDOWS_HEADS.has(head) || UNIX_HEADS.has(head)) return true;
-  if (/^[a-z][\w.-]*$/i.test(head) && /(^|\s)(-{1,2}|\/)[A-Za-z0-9?]/.test(trimmed)) return true;
-  return false;
+  if (!isKnownCommandHead(head) && !/\.(msc|exe)$/i.test(first)) return false;
+  const rest = tokens.slice(index + 1);
+  if (rest.length === 0) return !AMBIGUOUS_BARE_HEADS.has(head);
+  if (/\.(msc|exe)$/i.test(first)) return rest.every((token) => isCliToken(token, head));
+  return rest.every((token) => isCliToken(token, head));
+}
+
+function isCommandList(text: string, splitter: RegExp): boolean {
+  const parts = text
+    .split(splitter)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return parts.length > 1 && parts.every((part) => looksLikeSingleCommand(part));
 }
 
 export function isCommandAnswer(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
   if (looksLikeSingleCommand(trimmed)) return true;
-  const parts = splitCommandList(trimmed);
-  return parts.length > 1 && parts.every((part) => looksLikeSingleCommand(part));
+  if (isCommandList(trimmed, /\s+\/\s+|,\s+/)) return true;
+  return isCommandList(trimmed, /\s+and\s+/i);
 }
 
 export function isCommandQuestion(question: Question): boolean {
@@ -616,7 +766,7 @@ export function expandCommandAccepts(accepts: string[], prompt: string, unitId =
 }
 
 export function gradeCommandAnswer(input: string, accepts: string[], prompt: string, unitId = ""): boolean {
-  const typed = collapseSpace(stripPromptPrefix(input));
+  const typed = collapseSpace(stripPromptPrefix(input)).replace(/[!?,;]+$/g, "").replace(/(?<!\.)\.$/, "");
   if (!typed) return false;
   const shell = inferShell(prompt, accepts, unitId);
   const expanded = expandCommandAccepts(accepts, prompt, unitId);
