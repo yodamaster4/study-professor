@@ -1,8 +1,39 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+
+const SOURCE_HTML = "index.src.html";
+
+function sourceHtml(): Plugin {
+  return {
+    name: "master-study-source-html",
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        const url = req.url ?? "";
+        if (url === "/" || url === "/index.html" || url.startsWith("/index.html?")) {
+          req.url = "/" + SOURCE_HTML + (url.includes("?") ? url.slice(url.indexOf("?")) : "");
+        }
+        next();
+      });
+    },
+    generateBundle(_options, bundle) {
+      const html = bundle[SOURCE_HTML];
+      if (html && html.type === "asset") {
+        html.fileName = "index.html";
+        delete bundle[SOURCE_HTML];
+        bundle["index.html"] = html;
+      }
+    },
+    closeBundle() {
+      const dist = join(process.cwd(), "dist");
+      const from = join(dist, SOURCE_HTML);
+      const to = join(dist, "index.html");
+      if (existsSync(from)) renameSync(from, to);
+    },
+  };
+}
 
 function walk(dir: string): string[] {
   const out: string[] = [];
@@ -62,12 +93,16 @@ self.addEventListener("fetch", (event) => {
 
 export default defineConfig({
   base: "./",
-  plugins: [react(), serviceWorker()],
+  plugins: [react(), sourceHtml(), serviceWorker()],
+  appType: "spa",
   build: {
     outDir: "dist",
     sourcemap: false,
     assetsDir: "assets",
     chunkSizeWarningLimit: 800,
+    rollupOptions: {
+      input: resolve(process.cwd(), SOURCE_HTML),
+    },
   },
   test: {
     environment: "node",

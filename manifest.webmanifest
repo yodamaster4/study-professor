@@ -1,7 +1,7 @@
 {
   "name": "Master Study",
   "short_name": "Master Study",
-  "description": "Offline study and drill app for A+ Core 1 & 2, Security+ and TryHackMe Cyber Security 101.",
+  "description": "Offline mastery app for A+ Core 1 and 2, Security+, and TryHackMe Cyber Security 101.",
   "start_url": "./",
   "scope": "./",
   "id": "./",
