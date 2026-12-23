@@ -4,7 +4,7 @@ import { join } from "node:path";
 const root = process.cwd();
 const dist = join(root, "dist");
 const files = ["index.html", "sw.js", "manifest.webmanifest", ".nojekyll"];
-const dirs = ["assets", "icons"];
+const dirs = ["assets", "icons", "sounds"];
 
 for (const file of files) {
   const from = join(dist, file);

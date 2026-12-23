@@ -49,5 +49,7 @@ if (!index.includes("assets/") || !index.includes("serviceWorker")) {
 if (!existsSync(join(root, "sw.js"))) throw new Error("Published sw.js is missing");
 if (!existsSync(join(root, "icons/icon-192.png"))) throw new Error("Published icons are missing");
 if (!existsSync(join(root, "icons/apple-touch-icon.png"))) throw new Error("Published apple touch icon is missing");
+if (!existsSync(join(root, "sounds/correct.wav"))) throw new Error("Published correct answer sound is missing");
+if (!existsSync(join(root, "sounds/wrong.wav"))) throw new Error("Published wrong answer sound is missing");
 
 console.log("pages root matches dist");

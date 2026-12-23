@@ -7,10 +7,14 @@ if (sw.includes("master-study-088ba64bc1")) throw new Error("service worker stil
 if (!sw.includes("./index.html") && !sw.includes("\"index.html\"")) throw new Error("service worker is missing index.html");
 if (!existsSync("dist/manifest.webmanifest")) throw new Error("manifest missing from the build");
 if (!existsSync("dist/icons/apple-touch-icon.png")) throw new Error("apple touch icon missing from the build");
+if (!existsSync("dist/sounds/correct.wav")) throw new Error("correct answer sound missing from the build");
+if (!existsSync("dist/sounds/wrong.wav")) throw new Error("wrong answer sound missing from the build");
 if (!index.includes("Master Study")) throw new Error("built index is missing the app title");
 const bundleName = index.match(/assets\/[^"]+\.js/)?.[0];
 if (!bundleName) throw new Error("built index has no script bundle");
 const bundle = readFileSync("dist/" + bundleName, "utf8");
 if (!bundle.includes("SO-DIMM")) throw new Error("study content is missing from the bundle");
 if (!bundle.includes("master-study-shane-v3")) throw new Error("v3 storage key is missing from the bundle");
+if (!bundle.includes("sounds/correct.wav") || !bundle.includes("sounds/wrong.wav")) throw new Error("answer sounds are missing from the bundle");
+if (!sw.includes("sounds/correct.wav") || !sw.includes("sounds/wrong.wav")) throw new Error("service worker does not precache the answer sounds");
 console.log("dist ok", sw.match(/master-study-v3-[a-f0-9]+/)?.[0]);

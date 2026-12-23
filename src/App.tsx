@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { TrackId } from "./data/content";
 import { startReview } from "./engine/mastery";
 import type { ActionResult } from "./engine/types";
@@ -6,6 +6,7 @@ import { BossScreen, MockScreen, ReviewScreen } from "./ui/GateScreen";
 import { Path } from "./ui/Path";
 import { ProgressScreen } from "./ui/ProgressScreen";
 import { Sheets } from "./ui/Sheets";
+import { installAudioUnlock, readMuted, writeMuted } from "./ui/sound";
 import { Today } from "./ui/Today";
 import { UnitScreen } from "./ui/UnitScreen";
 import { useProgress } from "./ui/useProgress";
@@ -22,6 +23,11 @@ export function App() {
   const { progress, setProgress, now, ready } = useProgress();
   const [screen, setScreen] = useState<Screen>({ name: "today" });
   const [banner, setBanner] = useState<string | null>(null);
+  const [muted, setMuted] = useState(() => readMuted());
+
+  useEffect(() => {
+    installAudioUnlock();
+  }, []);
 
   if (!ready || !progress) return <p className="boot">Loading Master Study…</p>;
 
@@ -42,8 +48,20 @@ export function App() {
 
   const tab: Tab = screen.name === "path" || screen.name === "sheets" || screen.name === "progress" ? screen.name : "today";
 
+  function toggleMute() {
+    const next = !muted;
+    writeMuted(next);
+    setMuted(next);
+  }
+
   return (
     <div className="shell">
+      <header className="topbar">
+        <span>Master Study</span>
+        <button type="button" className="mute" aria-pressed={muted} onClick={toggleMute}>
+          {muted ? "Unmute sounds" : "Mute sounds"}
+        </button>
+      </header>
       <nav className="nav">
         <button type="button" className={tab === "today" ? "on" : ""} onClick={() => setScreen({ name: "today" })}>
           Today
@@ -63,7 +81,7 @@ export function App() {
         {screen.name === "today" ? <Today progress={progress} now={now} onApply={apply} onOpen={setScreen} /> : null}
         {screen.name === "path" ? <Path progress={progress} now={now} onOpen={setScreen} /> : null}
         {screen.name === "sheets" ? <Sheets /> : null}
-        {screen.name === "progress" ? <ProgressScreen progress={progress} onChange={setProgress} /> : null}
+        {screen.name === "progress" ? <ProgressScreen progress={progress} muted={muted} onMuteChange={(next) => { writeMuted(next); setMuted(next); }} onChange={setProgress} /> : null}
         {screen.name === "unit" ? (
           <UnitScreen progress={progress} unitId={screen.unitId} now={now} onApply={apply} onBack={() => setScreen({ name: "today" })} onReviews={openReviews} />
         ) : null}

@@ -27,6 +27,8 @@ Progress is stored in this browser under `master-study-shane-v3`. An older `mast
 
 When the app changes, the service worker uses a new `master-study-v3-…` cache and replaces the old one the next time you open it online. If a home-screen copy still shows an old question format, open the site in Safari while online, close the home-screen app completely, then open it again.
 
+A correct answer plays a short rising chime. A miss plays a different lower tone. On iPhone, tap anything once to unlock audio, then answer a question. Use **Mute sounds** at the top of the screen, or **Progress → Sounds**, to turn them off. The choice is remembered in this browser.
+
 ## Develop
 
 ```bash
@@ -35,6 +37,6 @@ npm test
 npm run dev
 ```
 
-`npm run build` typechecks, builds the static site into `dist/`, and writes the service worker. GitHub Pages is set to deploy from `main` `/` (repository root), so the production files also have to be committed at the root. After a source change, run `npm run publish:pages` and commit `index.html`, `sw.js`, `assets/`, `icons/`, `manifest.webmanifest`, and `.nojekyll`. The Vite source entry is `index.src.html`. `.github/workflows/pages.yml` tests the app and fails if the committed root files do not match `dist`.
+`npm run build` typechecks, builds the static site into `dist/`, and writes the service worker. GitHub Pages is set to deploy from `main` `/` (repository root), so the production files also have to be committed at the root. After a source change, run `npm run publish:pages` and commit `index.html`, `sw.js`, `assets/`, `icons/`, `sounds/`, `manifest.webmanifest`, and `.nojekyll`. The Vite source entry is `index.src.html`. `.github/workflows/pages.yml` tests the app and fails if the committed root files do not match `dist`.
 
 `master-study.html` is the previous single-file edition, without mastery gates.
