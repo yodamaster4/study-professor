@@ -20,6 +20,7 @@ import {
   buildMockSpecs,
   drillFormatFor,
   isTypedFormat,
+  resolveFormat,
   reviewFormatFor,
   type ItemSpec,
 } from "./present";
@@ -514,7 +515,7 @@ function finishMixed(progress: Progress, unit: UnitRecord, session: Session, now
 function finishDelayed(progress: Progress, unitId: string, unit: UnitRecord, session: Session, now: Date): ActionResult {
   const { correct, total, missed } = scoreOf(session);
   const score = percent(correct, total);
-  const typedOk = session.specs.every((spec, index) => !isTypedFormat(spec.format) || session.results[index] === true);
+  const typedOk = session.specs.every((spec, index) => !isTypedFormat(resolveFormat(spec)) || session.results[index] === true);
   unit.session = null;
   if (passedRatio(correct, total) && typedOk) {
     unit.stage = "mastered";

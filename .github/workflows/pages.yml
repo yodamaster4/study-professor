@@ -1,26 +1,19 @@
-# Builds the Vite app and publishes dist to GitHub Pages.
-# Shane: Settings → Pages → Build and deployment → Source → GitHub Actions.
-name: Deploy static content to Pages
+# GitHub Pages for this repo is set to Deploy from branch: main / (root).
+# The production app, service worker, and icons are committed at the repository root.
+# This workflow tests the source and fails if those committed Pages files are stale.
+name: Check GitHub Pages root
 
 on:
   push:
     branches: ["main"]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  check:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -36,11 +29,5 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: dist
-          include-hidden-files: true
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v5
+      - name: Check published Pages files
+        run: node scripts/check-pages-root.mjs

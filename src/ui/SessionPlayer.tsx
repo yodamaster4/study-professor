@@ -4,6 +4,7 @@ import { retrievability } from "../engine/fsrs";
 import { continueSession, currentSpec, getSession, submitAnswer } from "../engine/mastery";
 import { gradeItem, presentItem, type Format, type Presented, type UserInput } from "../engine/present";
 import type { ActionResult, Progress, Session, Target } from "../engine/types";
+import { playAnswerSound } from "./sound";
 
 function formatLabel(format: Format): string {
   if (format === "o") return "Tap in the right order";
@@ -37,6 +38,7 @@ export function SessionPlayer({
   useEffect(() => {
     if (remaining === null || remaining > 0 || expired.current || !session || session.phase !== "answer") return;
     expired.current = true;
+    playAnswerSound(false);
     onApply(submitAnswer(progress, target, { correct: false, proven: true }, new Date()));
   }, [remaining, session, progress, target, onApply]);
 
@@ -60,7 +62,9 @@ export function SessionPlayer({
 
   function check() {
     if (!ready || session?.phase !== "answer") return;
-    onApply(submitAnswer(progress, target, gradeItem(item, inputFor(item, choice, text, used, pairs)), now));
+    const verdict = gradeItem(item, inputFor(item, choice, text, used, pairs));
+    playAnswerSound(verdict.correct);
+    onApply(submitAnswer(progress, target, verdict, now));
   }
 
   return (

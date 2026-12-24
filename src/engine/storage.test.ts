@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { domainsOf } from "../data/content";
+import { domainsOf, flashcardsOf } from "../data/content";
 import { blankProgress, blankUnit, describeUnit, mockLockReason, unlockReason } from "./mastery";
+import { presentItem } from "./present";
 import { exportProgress, importProgress, loadProgress, migrateV2 } from "./storage";
+import type { Session } from "./types";
 
 const now = new Date(2026, 11, 17, 12);
 
@@ -61,5 +63,44 @@ describe("progress storage", () => {
     expect(progress.units.s8).toBeUndefined();
     expect(unlockReason(progress, "s8")).toBeNull();
     expect(describeUnit(progress, "s8", now).stage).toBe("teach");
+  });
+
+  it("rewrites a stored Micro-USB delayed-check item from typed command to multiple choice", () => {
+    const microUsb = flashcardsOf("c1a").find((flash) => flash.front === "Micro-USB / mini-USB");
+    expect(microUsb).toBeTruthy();
+    if (!microUsb) throw new Error("missing Micro-USB card");
+
+    const session: Session = {
+      kind: "delayed",
+      specs: [
+        { id: microUsb.id, format: "reversed-typed" },
+        { id: "c1a-0", format: "m-reword" },
+      ],
+      queue: [],
+      index: 0,
+      results: [false, null],
+      cleared: [],
+      missCounts: {},
+      phase: "feedback",
+      lastCorrect: false,
+      lastId: microUsb.id,
+      seed: 5,
+      startedAt: now.toISOString(),
+      focusIds: null,
+    };
+    const saved = blankProgress(now);
+    saved.units.c1a = { ...blankUnit(), stage: "delayed", checkOpensOn: "2026-12-17", session };
+    const loaded = loadProgress(JSON.stringify(saved), null, now);
+    const revived = loaded.units.c1a.session;
+    expect(revived?.specs[0]).toEqual({ id: microUsb.id, format: "reversed-mc" });
+    expect(revived?.phase).toBe("answer");
+    expect(revived?.index).toBe(0);
+    expect(revived?.results[0]).toBeNull();
+    const presented = presentItem(revived!.specs[0], revived!.seed);
+    expect(presented.typed).toBe(false);
+    expect(presented.format).toBe("reversed-mc");
+    expect(presented.prompt).toBe("Older non-reversible connectors on Android phones and accessories.");
+    expect(presented.options).toContain("Micro-USB / mini-USB");
+    expect(presented.prompt.toLowerCase()).not.toMatch(/type the command/);
   });
 });

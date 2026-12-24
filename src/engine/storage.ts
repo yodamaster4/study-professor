@@ -1,6 +1,9 @@
 import { itemExists, questionExists, units } from "../data/content";
 import { blankProgress, blankUnit } from "./mastery";
+import { isTypedFormat, resolveFormat, type Format } from "./present";
 import type { Progress, Session, ThemeChoice, UnitRecord } from "./types";
+
+const FORMATS = new Set<Format>(["m", "t", "o", "p", "m-reword", "order-typed", "flash-mc", "flash-typed", "reversed-mc", "reversed-typed"]);
 
 export const V3_KEY = "master-study-shane-v3";
 export const V2_KEY = "master-study-shane-v2";
@@ -29,7 +32,7 @@ function sanitizeSession(value: unknown): Session | null {
   if (typeof session.kind !== "string" || !KINDS.has(session.kind)) return null;
   if (!Array.isArray(session.specs) || session.phase !== "answer" && session.phase !== "feedback") return null;
   if (!session.specs.every((spec) => spec && typeof spec.id === "string" && itemExists(spec.id) && typeof spec.format === "string")) return null;
-  return {
+  return reviveSession({
     kind: session.kind,
     specs: session.specs.map((spec) => ({ id: spec.id, format: spec.format })),
     queue: Array.isArray(session.queue) ? session.queue.filter((id): id is string => typeof id === "string") : [],
@@ -44,7 +47,45 @@ function sanitizeSession(value: unknown): Session | null {
     startedAt: typeof session.startedAt === "string" ? session.startedAt : new Date(0).toISOString(),
     durationMs: typeof session.durationMs === "number" ? session.durationMs : undefined,
     focusIds: Array.isArray(session.focusIds) ? session.focusIds.filter((id): id is string => typeof id === "string") : null,
-  };
+  });
+}
+
+function asFormat(value: string): Format | null {
+  return FORMATS.has(value as Format) ? (value as Format) : null;
+}
+
+function reviveSession(session: Session): Session {
+  const specs = session.specs.map((spec) => {
+    const format = asFormat(spec.format);
+    if (!format) return spec;
+    try {
+      return { id: spec.id, format: resolveFormat({ id: spec.id, format }) };
+    } catch {
+      return spec;
+    }
+  });
+  const results = session.results.slice();
+  let index = session.index;
+  let phase = session.phase;
+  let lastCorrect = session.lastCorrect;
+  let reopened = false;
+  if (session.kind === "delayed") {
+    for (let i = 0; i < session.specs.length; i++) {
+      const before = asFormat(session.specs[i]?.format ?? "");
+      const after = asFormat(specs[i]?.format ?? "");
+      if (!before || !after) continue;
+      if (isTypedFormat(before) && !isTypedFormat(after) && results[i] === false) {
+        results[i] = null;
+        index = Math.min(index, i);
+        reopened = true;
+      }
+    }
+  }
+  if (reopened) {
+    phase = "answer";
+    lastCorrect = null;
+  }
+  return { ...session, specs, results, index, phase, lastCorrect };
 }
 
 function sanitizeUnit(value: unknown): UnitRecord | null {

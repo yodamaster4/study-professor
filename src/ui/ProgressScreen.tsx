@@ -2,7 +2,17 @@ import { useState } from "react";
 import { exportProgress, importProgress } from "../engine/storage";
 import type { Progress, ThemeChoice } from "../engine/types";
 
-export function ProgressScreen({ progress, onChange }: { progress: Progress; onChange: (progress: Progress) => void }) {
+export function ProgressScreen({
+  progress,
+  muted,
+  onMuteChange,
+  onChange,
+}: {
+  progress: Progress;
+  muted: boolean;
+  onMuteChange: (muted: boolean) => void;
+  onChange: (progress: Progress) => void;
+}) {
   const [message, setMessage] = useState<string | null>(null);
   const accuracy = progress.answered ? `${Math.round((progress.correct / progress.answered) * 100)}%` : "–";
   return (
@@ -16,6 +26,16 @@ export function ProgressScreen({ progress, onChange }: { progress: Progress; onC
         <Stat label="Day streak" value={String(progress.days)} />
         <Stat label="Accuracy" value={accuracy} />
         <Stat label="Answered" value={String(progress.answered)} />
+      </div>
+      <h2>Sounds</h2>
+      <p className="muted">A short chime plays for a correct answer, and a different tone plays for a miss. The first tap unlocks audio on iPhone.</p>
+      <div className="segmented">
+        <button type="button" className={!muted ? "on" : ""} onClick={() => onMuteChange(false)}>
+          Sounds on
+        </button>
+        <button type="button" className={muted ? "on" : ""} onClick={() => onMuteChange(true)}>
+          Muted
+        </button>
       </div>
       <h2>Theme</h2>
       <div className="segmented">
