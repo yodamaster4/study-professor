@@ -1,6 +1,6 @@
 // Master Study service worker. Precaches the app and serves it cache-first so it works offline.
-const CACHE = "master-study-v3-0dc38560fe12";
-const ASSETS = ["./","./.nojekyll","./assets/index-BlDLebky.css","./assets/index.src-G38y8ddG.js","./icons/apple-touch-icon.png","./icons/icon-192.png","./icons/icon-512.png","./icons/icon-maskable-512.png","./index.html","./manifest.webmanifest","./sounds/correct.wav","./sounds/wrong.wav"];
+const CACHE = "master-study-v3-8c4e79deec10";
+const ASSETS = ["./","./.nojekyll","./assets/index-BlDLebky.css","./assets/index.src-BSCCIJEu.js","./icons/apple-touch-icon.png","./icons/icon-192.png","./icons/icon-512.png","./icons/icon-maskable-512.png","./index.html","./manifest.webmanifest","./sounds/correct.wav","./sounds/wrong.wav"];
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS.map((asset) => new Request(asset, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
