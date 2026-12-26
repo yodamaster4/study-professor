@@ -4,10 +4,16 @@ export const WRONG_SOUND_SRC = "./sounds/wrong.wav";
 
 type SoundKind = "correct" | "wrong";
 
+type VoiceBank = {
+  voices: [HTMLAudioElement, HTMLAudioElement];
+  next: 0 | 1;
+};
+
 let unlocked = false;
 let unlockInstalled = false;
-let correctAudio: HTMLAudioElement | null = null;
-let wrongAudio: HTMLAudioElement | null = null;
+let playbackGeneration = 0;
+let correctBank: VoiceBank | null = null;
+let wrongBank: VoiceBank | null = null;
 let audioContext: AudioContext | null = null;
 
 function storage(): Pick<Storage, "getItem" | "setItem"> | null {
@@ -34,13 +40,17 @@ function makeAudio(src: string): HTMLAudioElement {
   return audio;
 }
 
-function elementFor(kind: SoundKind): HTMLAudioElement {
+function makeBank(src: string): VoiceBank {
+  return { voices: [makeAudio(src), makeAudio(src)], next: 0 };
+}
+
+function bankFor(kind: SoundKind): VoiceBank {
   if (kind === "correct") {
-    correctAudio ??= makeAudio(CORRECT_SOUND_SRC);
-    return correctAudio;
+    correctBank ??= makeBank(CORRECT_SOUND_SRC);
+    return correctBank;
   }
-  wrongAudio ??= makeAudio(WRONG_SOUND_SRC);
-  return wrongAudio;
+  wrongBank ??= makeBank(WRONG_SOUND_SRC);
+  return wrongBank;
 }
 
 function getAudioContext(): AudioContext | null {
@@ -50,8 +60,31 @@ function getAudioContext(): AudioContext | null {
   return audioContext;
 }
 
+function isAbortError(error: unknown): boolean {
+  return !!error && typeof error === "object" && "name" in error && (error as { name: string }).name === "AbortError";
+}
+
+function resetAudio(audio: HTMLAudioElement) {
+  try {
+    audio.pause();
+  } catch {
+    // iOS can throw if the element is already torn down.
+  }
+  try {
+    audio.currentTime = 0;
+  } catch {
+    try {
+      audio.load();
+      audio.currentTime = 0;
+    } catch {
+      // Ignore seek failures; the next play() still starts a fresh voice.
+    }
+  }
+}
+
 function unlockElement(audio: HTMLAudioElement) {
   const previousMuted = audio.muted;
+  const generation = playbackGeneration;
   audio.muted = true;
   const play = audio.play();
   if (!play) {
@@ -62,6 +95,10 @@ function unlockElement(audio: HTMLAudioElement) {
   }
   void play
     .then(() => {
+      if (generation !== playbackGeneration) {
+        audio.muted = previousMuted;
+        return;
+      }
       audio.pause();
       audio.currentTime = 0;
       audio.muted = previousMuted;
@@ -82,8 +119,8 @@ export function unlockAudio() {
     source.connect(context.destination);
     source.start(0);
   }
-  unlockElement(elementFor("correct"));
-  unlockElement(elementFor("wrong"));
+  for (const audio of bankFor("correct").voices) unlockElement(audio);
+  for (const audio of bankFor("wrong").voices) unlockElement(audio);
   unlocked = true;
 }
 
@@ -101,14 +138,35 @@ export function installAudioUnlock() {
   window.addEventListener("keydown", onFirstGesture);
 }
 
+function startPlayback(audio: HTMLAudioElement) {
+  audio.muted = false;
+  const play = audio.play();
+  if (!play) return;
+  void play.catch((error: unknown) => {
+    if (isAbortError(error)) return;
+    resetAudio(audio);
+    audio.muted = false;
+    const retry = audio.play();
+    if (!retry) {
+      unlocked = false;
+      return;
+    }
+    void retry.catch((retryError: unknown) => {
+      if (isAbortError(retryError)) return;
+      unlocked = false;
+    });
+  });
+}
+
 export function playAnswerSound(correct: boolean) {
   if (typeof window === "undefined" || readMuted()) return;
   if (!unlocked) unlockAudio();
-  const audio = elementFor(correct ? "correct" : "wrong");
-  audio.pause();
-  audio.currentTime = 0;
-  audio.muted = false;
-  void audio.play().catch(() => {
-    unlocked = false;
-  });
+  playbackGeneration += 1;
+  const bank = bankFor(correct ? "correct" : "wrong");
+  const previous = bank.voices[bank.next === 0 ? 1 : 0];
+  const current = bank.voices[bank.next];
+  bank.next = bank.next === 0 ? 1 : 0;
+  resetAudio(previous);
+  resetAudio(current);
+  startPlayback(current);
 }
