@@ -50,12 +50,12 @@ describe("answer sound files", () => {
     const wrong = readWav(resolve("public/sounds/wrong.wav"));
 
     expect(correct.channels).toBe(1);
-    expect(correct.sampleRate).toBe(22050);
+    expect(correct.sampleRate).toBe(44100);
     expect(correct.bits).toBe(16);
-    expect(correct.duration).toBeGreaterThanOrEqual(1.4);
-    expect(correct.duration).toBeLessThanOrEqual(1.6);
-    expect(correct.bytes.length).toBeGreaterThanOrEqual(60_000);
-    expect(correct.bytes.length).toBeLessThanOrEqual(75_000);
+    expect(correct.duration).toBeGreaterThanOrEqual(1.3);
+    expect(correct.duration).toBeLessThanOrEqual(1.4);
+    expect(correct.bytes.length).toBeGreaterThanOrEqual(110_000);
+    expect(correct.bytes.length).toBeLessThanOrEqual(130_000);
     expect(correct.peak).toBeGreaterThan(8_000);
     expect(correct.peak).toBeLessThan(32_767);
     expect(correct.samples[0]).toBe(0);
