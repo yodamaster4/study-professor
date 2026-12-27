@@ -53,8 +53,13 @@ function serviceWorker(): Plugin {
       const dist = join(process.cwd(), "dist");
       const files = walk(dist).filter((file) => !file.endsWith("sw.js") && !file.endsWith(".map"));
       const assets = ["./"].concat(files.map((file) => "./" + relative(dist, file).split("\\").join("/")));
-      const hash = createHash("sha256").update(assets.join("\n")).digest("hex").slice(0, 12);
-      const cache = `master-study-v3-${hash}`;
+      const hash = createHash("sha256");
+      hash.update(assets.join("\n"));
+      for (const file of files) {
+        hash.update(relative(dist, file).split("\\").join("/"));
+        hash.update(readFileSync(file));
+      }
+      const cache = `master-study-v3-${hash.digest("hex").slice(0, 12)}`;
       const source = `// Master Study service worker. Precaches the app and serves it cache-first so it works offline.
 const CACHE = ${JSON.stringify(cache)};
 const ASSETS = ${JSON.stringify(assets)};

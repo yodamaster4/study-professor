@@ -27,7 +27,7 @@ Progress is stored in this browser under `master-study-shane-v3`. An older `mast
 
 When the app changes, the service worker uses a new `master-study-v3-…` cache and replaces the old one the next time you open it online. If a home-screen copy still shows an old question format, open the site in Safari while online, close the home-screen app completely, then open it again.
 
-A correct answer plays a short rising chime. A miss plays a different lower tone. On iPhone, tap anything once to unlock audio, then answer a question. Use **Mute sounds** at the top of the screen, or **Progress → Sounds**, to turn them off. The choice is remembered in this browser.
+A correct answer plays a warm rising chime that rings out briefly. A miss plays a different lower tone. On iPhone, tap anything once to unlock audio, then answer a question. Use **Mute sounds** at the top of the screen, or **Progress → Sounds**, to turn them off. The choice is remembered in this browser.
 
 ## Develop
 
