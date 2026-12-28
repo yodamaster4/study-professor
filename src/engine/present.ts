@@ -15,6 +15,9 @@ export type Format =
   | "t"
   | "o"
   | "p"
+  | "r"
+  | "c"
+  | "s"
   | "m-reword"
   | "order-typed"
   | "flash-mc"
@@ -32,12 +35,20 @@ export type Presented = {
   prompt: string;
   options?: string[];
   correctOption?: string;
+  correctOptions?: string[];
   accept?: string[];
   steps?: string[];
   bank?: { n: number; text: string }[];
   orderKey?: number[];
   pairs?: { left: string; right: string }[];
   choices?: string[];
+  unused?: string[];
+  choose?: number;
+  fields?: { id: string; label: string; options: string[]; answer: string }[];
+  categories?: string[];
+  sortItems?: { text: string; category: string }[];
+  exhibit?: { kind: "text" | "svg"; title?: string; body: string };
+  objective?: string;
   explanation: string;
   fromNotes: boolean;
   answerLabel: string;
@@ -47,12 +58,15 @@ export type Presented = {
 
 export type UserInput =
   | { type: "choice"; value: string }
+  | { type: "choices"; values: string[] }
   | { type: "text"; value: string }
   | { type: "order"; values: string[] }
   | { type: "match"; pairs: Record<string, string> }
+  | { type: "config"; values: Record<string, string> }
+  | { type: "sort"; values: Record<string, string> }
   | { type: "self-rate" };
 
-const TYPED = new Set<Format>(["t", "order-typed", "flash-typed", "reversed-typed"]);
+const TYPED = new Set<Format>(["t", "flash-typed", "reversed-typed"]);
 
 export function isTypedFormat(format: Format): boolean {
   return TYPED.has(format);
@@ -101,6 +115,11 @@ export function questionDrillFormat(question: Question): Format {
   return question.kind;
 }
 
+export function isPbqQuestion(question: Question): boolean {
+  if (question.pbq) return true;
+  return question.kind === "o" || question.kind === "p" || question.kind === "c" || question.kind === "s" || question.kind === "r" || (question.kind === "t" && isCommandQuestion(question)) || !!question.exhibit;
+}
+
 export function drillFormatFor(id: string): Format {
   if (id.includes("#")) {
     const flash = getFlash(id);
@@ -127,7 +146,8 @@ export function resolveFormat(spec: ItemSpec): Format {
     if (isCommandQuestion(question)) return "t";
     return spec.format === "m-reword" ? "m-reword" : "m";
   }
-  return spec.format;
+  if (question.kind === "o") return "o";
+  return spec.format === "order-typed" ? question.kind : spec.format;
 }
 
 function reword(prompt: string, seed: number, id: string): string {
@@ -263,6 +283,8 @@ function presentConvertedTyped(question: Extract<Question, { kind: "t" }>, spec:
     explanation: question.explanation,
     fromNotes: question.fromNotes,
     answerLabel: correct,
+    exhibit: question.exhibit,
+    objective: question.objective,
   };
 }
 
@@ -281,6 +303,8 @@ function presentCommandQuestion(question: Extract<Question, { kind: "t" }>, spec
     answerLabel: forms[0] ?? question.accept[0] ?? "",
     commandHint: `${shellLabel(shell)}. Equivalent flags, aliases, and spacing are accepted.`,
     acceptedForms: forms,
+    exhibit: question.exhibit,
+    objective: question.objective,
   };
 }
 
@@ -294,6 +318,8 @@ function presentQuestion(spec: ItemSpec, seed: number): Presented {
     typed: isTypedFormat(spec.format),
     fromNotes: question.fromNotes,
     explanation: question.explanation,
+    exhibit: question.exhibit,
+    objective: question.objective,
   };
   if (question.kind === "t" && !isCommandQuestion(question)) {
     return presentConvertedTyped(question, spec, seed, unitId);
@@ -323,29 +349,49 @@ function presentQuestion(spec: ItemSpec, seed: number): Presented {
       answerLabel: question.steps.join(" → "),
     };
   }
-  if (spec.format === "order-typed") {
-    if (question.kind !== "o") throw new Error(`Question ${spec.id} is not ordered`);
-    const indexed = question.steps.map((text, correctIndex) => ({ text, correctIndex }));
-    const bank = shuffle(indexed, hashSeed(seed, spec.id));
-    const orderKey = question.steps.map((_, correctIndex) => bank.findIndex((item) => item.correctIndex === correctIndex) + 1);
-    const shown = bank.map((item, index) => `${index + 1}. ${item.text}`).join("\n");
+  if (spec.format === "r") {
+    if (question.kind !== "r") throw new Error(`Question ${spec.id} is not multiple response`);
     return {
       ...base,
-      prompt: `Type the step numbers in the correct order, separated by commas.\n\n${shown}`,
-      bank: bank.map((item, index) => ({ n: index + 1, text: item.text })),
-      orderKey,
-      steps: question.steps,
-      answerLabel: orderKey.join(", "),
-      explanation: `${question.explanation}\n\nOrder: ${question.steps.join(" → ")}`,
+      prompt: question.prompt,
+      options: shuffle(question.options, hashSeed(seed, spec.id)),
+      choose: question.choose,
+      correctOptions: question.options.slice(0, question.choose),
+      answerLabel: question.options.slice(0, question.choose).join(" · "),
+    };
+  }
+  if (spec.format === "c") {
+    if (question.kind !== "c") throw new Error(`Question ${spec.id} is not a configuration item`);
+    return {
+      ...base,
+      prompt: question.prompt,
+      fields: question.fields.map((field) => ({ ...field, options: shuffle(field.options, hashSeed(seed, `${spec.id}:${field.id}`)) })),
+      answerLabel: question.fields.map((field) => `${field.label}: ${field.answer}`).join(" · "),
+    };
+  }
+  if (spec.format === "s") {
+    if (question.kind !== "s") throw new Error(`Question ${spec.id} is not a sorting item`);
+    const extras = question.unused ?? [];
+    return {
+      ...base,
+      prompt: question.prompt,
+      categories: question.categories,
+      sortItems: shuffle(
+        question.items.concat(extras.map((text) => ({ text, category: "" }))),
+        hashSeed(seed, spec.id),
+      ),
+      unused: extras,
+      answerLabel: question.items.map((item) => `${item.text} → ${item.category}`).join(" · "),
     };
   }
   if (question.kind !== "p") throw new Error(`Question ${spec.id} is not a matching item`);
-  const rights = shuffle(question.pairs.map((pair) => pair[1]), hashSeed(seed, spec.id));
+  const rights = shuffle(question.pairs.map((pair) => pair[1]).concat(question.unused ?? []), hashSeed(seed, spec.id));
   return {
     ...base,
     prompt: question.prompt,
     pairs: question.pairs.map(([left, right]) => ({ left, right })),
     choices: rights,
+    unused: question.unused,
     answerLabel: question.pairs.map((pair) => `${pair[0]} → ${pair[1]}`).join(" · "),
   };
 }
@@ -374,8 +420,13 @@ function presentCommandFlash(spec: ItemSpec, flash: ReturnType<typeof getFlash>,
 }
 
 function splitFlashCommands(text: string): string[] {
+  if (/^capa\b/i.test(text.trim())) return ["capa -v", "capa -vv", "capa -vvv"];
   if (isCommandAnswer(text)) {
     const parts = text.split(/\s+\/\s+|,\s+/).map((part) => part.trim()).filter(Boolean);
+    if (parts.length > 1 && parts.every((part) => isCommandAnswer(part) || /^-[A-Za-z0-9-]+$/.test(part))) {
+      const head = parts[0].split(/\s+/)[0];
+      return parts.map((part) => (part.startsWith("-") ? `${head} ${part}` : part));
+    }
     return parts.length > 1 && parts.every((part) => isCommandAnswer(part)) ? parts : [text];
   }
   return [text];
@@ -430,6 +481,26 @@ export function gradeItem(item: Presented, input: UserInput): { correct: boolean
   if (item.format === "m" || item.format === "m-reword" || item.format === "flash-mc" || item.format === "reversed-mc") {
     return { correct: input.type === "choice" && input.value === item.correctOption, proven: true };
   }
+  if (item.format === "r") {
+    if (input.type !== "choices" || !item.options || !item.choose) return { correct: false, proven: true };
+    const expected = new Set(item.correctOptions ?? []);
+    const chosen = new Set(input.values);
+    const correct = chosen.size === item.choose && expected.size === item.choose && [...chosen].every((value) => expected.has(value));
+    return { correct, proven: true };
+  }
+  if (item.format === "c") {
+    const correct = input.type === "config" && !!item.fields && item.fields.every((field) => input.values[field.id] === field.answer);
+    return { correct, proven: true };
+  }
+  if (item.format === "s") {
+    if (input.type !== "sort" || !item.sortItems) return { correct: false, proven: true };
+    const needed = item.sortItems.filter((row) => row.category);
+    const unused = new Set(item.unused ?? []);
+    const correct =
+      needed.every((row) => input.values[row.text] === row.category) &&
+      [...unused].every((text) => !input.values[text] || input.values[text] === "Unused");
+    return { correct, proven: true };
+  }
   if (item.format === "t" || item.format === "flash-typed" || item.format === "reversed-typed") {
     if (input.type !== "text") return { correct: false, proven: true };
     const accepts = item.accept ?? [];
@@ -445,12 +516,6 @@ export function gradeItem(item: Presented, input: UserInput): { correct: boolean
       !!item.steps &&
       input.values.length === item.steps.length &&
       input.values.every((value, index) => value === item.steps?.[index]);
-    return { correct, proven: true };
-  }
-  if (item.format === "order-typed") {
-    if (input.type !== "text" || !item.orderKey) return { correct: false, proven: true };
-    const numbers = input.value.split(/[^0-9]+/).filter(Boolean).map(Number);
-    const correct = numbers.length === item.orderKey.length && numbers.every((number, index) => number === item.orderKey?.[index]);
     return { correct, proven: true };
   }
   const correct =
@@ -473,7 +538,7 @@ export function buildDelayedSpecs(unitId: string, seed: number): ItemSpec[] {
   const used = new Set<string>();
   for (const question of unit.questions) {
     if (question.kind === "t" && isCommandQuestion(question)) specs.push({ id: question.id, format: "t" });
-    else if (question.kind === "o") specs.push({ id: question.id, format: "order-typed" });
+    else if (question.kind === "o") specs.push({ id: question.id, format: "o" });
     else continue;
     used.add(question.id);
   }
@@ -490,9 +555,9 @@ export function buildDelayedSpecs(unitId: string, seed: number): ItemSpec[] {
     specs.push({ id: flash.id, format: isCommandAnswer(flash.front) ? "reversed-typed" : "reversed-mc" });
     used.add(flash.id);
   }
-  for (const question of shuffle(unit.questions.filter((item) => (item.kind === "m" || (item.kind === "t" && !isCommandQuestion(item))) && !used.has(item.id)), seed + 2)) {
+  for (const question of shuffle(unit.questions.filter((item) => (item.kind === "m" || item.kind === "r" || (item.kind === "t" && !isCommandQuestion(item))) && !used.has(item.id)), seed + 2)) {
     if (specs.length >= 14) break;
-    specs.push({ id: question.id, format: "m-reword" });
+    specs.push({ id: question.id, format: question.kind === "r" ? "r" : "m-reword" });
     used.add(question.id);
   }
   const pair = unit.questions.find((item) => item.kind === "p" && !used.has(item.id));

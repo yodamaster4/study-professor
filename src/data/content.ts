@@ -7,12 +7,27 @@ export type TrackId = "c1" | "c2" | "sec" | "thm";
 export type StudyLine = { text: string; fromNotes: boolean };
 export type StudyCard = { id: string; title: string; lines: StudyLine[] };
 
-type QuestionBase = { id: string; prompt: string; fromNotes: boolean; explanation: string };
+export type Exhibit = { kind: "text" | "svg"; title?: string; body: string };
+export type ConfigField = { id: string; label: string; options: string[]; answer: string };
+export type SortItem = { text: string; category: string };
+
+type QuestionBase = {
+  id: string;
+  prompt: string;
+  fromNotes: boolean;
+  explanation: string;
+  objective?: string;
+  exhibit?: Exhibit;
+  pbq?: boolean;
+};
 export type Question =
   | (QuestionBase & { kind: "m"; options: string[] })
   | (QuestionBase & { kind: "t"; accept: string[] })
   | (QuestionBase & { kind: "o"; steps: string[] })
-  | (QuestionBase & { kind: "p"; pairs: [string, string][] });
+  | (QuestionBase & { kind: "p"; pairs: [string, string][]; unused?: string[] })
+  | (QuestionBase & { kind: "r"; options: string[]; choose: number })
+  | (QuestionBase & { kind: "c"; fields: ConfigField[] })
+  | (QuestionBase & { kind: "s"; categories: string[]; items: SortItem[]; unused?: string[] });
 
 export type Unit = {
   id: string;
@@ -70,16 +85,37 @@ const EXAM_NAMES: Record<string, string> = {
 };
 
 function asQuestion(raw: (typeof rawUnits)[number]["questions"][number]): Question {
+  const extra = raw as {
+    kind: string;
+    options?: string[];
+    accept?: string[];
+    steps?: string[];
+    pairs?: string[][];
+    objective?: string;
+    exhibit?: Exhibit;
+    pbq?: boolean;
+    choose?: number;
+    fields?: ConfigField[];
+    categories?: string[];
+    items?: SortItem[];
+    unused?: string[];
+  };
   const base = {
     id: raw.id,
     prompt: raw.prompt,
     fromNotes: raw.fromNotes,
     explanation: raw.explanation,
+    objective: extra.objective,
+    exhibit: extra.exhibit,
+    pbq: extra.pbq,
   };
-  if (raw.kind === "m") return { ...base, kind: "m", options: raw.options ?? [] };
-  if (raw.kind === "t") return { ...base, kind: "t", accept: raw.accept ?? [] };
-  if (raw.kind === "o") return { ...base, kind: "o", steps: raw.steps ?? [] };
-  return { ...base, kind: "p", pairs: (raw.pairs ?? []) as [string, string][] };
+  if (extra.kind === "m") return { ...base, kind: "m", options: extra.options ?? [] };
+  if (extra.kind === "t") return { ...base, kind: "t", accept: extra.accept ?? [] };
+  if (extra.kind === "o") return { ...base, kind: "o", steps: extra.steps ?? [] };
+  if (extra.kind === "r") return { ...base, kind: "r", options: extra.options ?? [], choose: extra.choose ?? 2 };
+  if (extra.kind === "c") return { ...base, kind: "c", fields: extra.fields ?? [] };
+  if (extra.kind === "s") return { ...base, kind: "s", categories: extra.categories ?? [], items: extra.items ?? [], unused: extra.unused };
+  return { ...base, kind: "p", pairs: (extra.pairs ?? []) as [string, string][], unused: extra.unused };
 }
 
 export const units: Unit[] = rawUnits.map((unit) => ({
@@ -245,6 +281,11 @@ export function contentCounts() {
       if (question.kind === "t") for (const accept of question.accept) chars += accept.length;
       if (question.kind === "o") for (const step of question.steps) chars += step.length;
       if (question.kind === "p") for (const pair of question.pairs) chars += pair[0].length + pair[1].length;
+      if (question.kind === "r") for (const option of question.options) chars += option.length;
+      if (question.kind === "c") for (const field of question.fields) chars += field.label.length + field.answer.length;
+      if (question.kind === "s") for (const item of question.items) chars += item.text.length + item.category.length;
+      if (question.objective) chars += question.objective.length;
+      if (question.exhibit) chars += question.exhibit.body.length;
     }
   }
   return {

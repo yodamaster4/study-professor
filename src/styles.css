@@ -149,7 +149,7 @@ p { margin: 0 0 12px; }
   font-weight: 700;
 }
 .primary { width: 100%; border: 0; background: var(--accent); color: var(--accent-ink); }
-.primary:disabled { opacity: 0.45; }
+.primary:disabled { opacity: 0.7; }
 .secondary, .back, .quiet {
   width: 100%;
   margin-top: 8px;
@@ -254,3 +254,13 @@ th { background: var(--chip); }
 .v8-row .v8bar { background: var(--accent); }
 .recall { color: var(--muted); font-size: 13px; }
 .stage-foot { margin-top: 18px; }
+.exhibit { margin: 0 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--chip); }
+.exhibit figcaption { font-weight: 750; margin-bottom: 8px; }
+.exhibit pre { margin: 0; white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.exhibit-svg svg { width: 100%; height: auto; display: block; }
+.palette { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; max-height: 168px; overflow: auto; }
+.pal { min-width: 36px; min-height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-weight: 700; }
+.pal.done { background: var(--good-bg); }
+.pal.flag { box-shadow: inset 0 0 0 2px var(--warn); }
+.pal.now { background: var(--accent); color: var(--accent-ink); }
+.exam-actions { display: grid; gap: 8px; margin-top: 8px; }

@@ -4,7 +4,65 @@ import type { ItemSpec } from "./present";
 
 export type ThemeChoice = "system" | "light" | "dark";
 
-export type SessionKind = "recall" | "drill" | "mixed" | "delayed" | "review" | "boss" | "mock";
+export type SessionKind = "recall" | "drill" | "mixed" | "delayed" | "review" | "boss" | "mock" | "practice";
+
+export type SecurityVersion = "701" | "801";
+
+export type StoredAnswer =
+  | { type: "choice"; value: string }
+  | { type: "choices"; values: string[] }
+  | { type: "text"; value: string }
+  | { type: "order"; values: string[] }
+  | { type: "match"; pairs: Record<string, string> }
+  | { type: "config"; values: Record<string, string> }
+  | { type: "sort"; values: Record<string, string> };
+
+export type ExamSession = {
+  specs: ItemSpec[];
+  index: number;
+  answers: (StoredAnswer | null)[];
+  flags: boolean[];
+  seed: number;
+  startedAt: string;
+  durationMs: number;
+  phase: "answer" | "review";
+  track: TrackId;
+  version: SecurityVersion;
+};
+
+export type DomainScore = {
+  id: string;
+  name: string;
+  weight: number;
+  correct: number;
+  total: number;
+  percent: number;
+};
+
+export type ObjectiveScore = {
+  objective: string;
+  correct: number;
+  total: number;
+};
+
+export type ExamAttempt = {
+  at: string;
+  scaled: number;
+  rawCorrect: number;
+  rawTotal: number;
+  passed: boolean;
+  version: SecurityVersion;
+  domains: DomainScore[];
+  weakObjectives: string[];
+};
+
+export type ExamRecord = {
+  passed: boolean;
+  bestScaled: number;
+  attempts: ExamAttempt[];
+  session: ExamSession | null;
+  outcome: Outcome | null;
+};
 
 export type Session = {
   kind: SessionKind;
@@ -29,6 +87,10 @@ export type Outcome = {
   score?: number;
   detail: string;
   weakUnitIds?: string[];
+  scaled?: number;
+  passMark?: number;
+  domains?: DomainScore[];
+  weakObjectives?: string[];
 };
 
 export type UnitRecord = {
@@ -85,6 +147,10 @@ export type Progress = {
   items: Record<string, ItemRecord>;
   bosses: Record<string, BossRecord>;
   mocks: Record<TrackId, MockRecord | undefined>;
+  exams: Record<TrackId, ExamRecord | undefined>;
+  securityVersion: SecurityVersion;
+  practiceSession: Session | null;
+  practiceOutcome: Outcome | null;
   reviewSession: Session | null;
   reviewOutcome: Outcome | null;
 };
@@ -95,6 +161,8 @@ export type Target =
   | { area: "unit"; id: string }
   | { area: "boss"; id: string }
   | { area: "mock"; id: TrackId }
+  | { area: "exam"; id: TrackId }
+  | { area: "practice" }
   | { area: "review" };
 
 export type ActionResult = { progress: Progress; ok: boolean; message: string };

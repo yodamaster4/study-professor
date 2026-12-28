@@ -1,8 +1,8 @@
 # Master Study
 
-Shane's offline study app for CompTIA A+ Core 1 (220-1201), A+ Core 2 (220-1202), Security+ (SY0-701, with an optional V8 preview), and the TryHackMe Cyber Security 101 path, including the Obsidian "From your notes" items. It is not affiliated with CompTIA, TryHackMe, or Professor Messer.
+Shane's offline study app for CompTIA A+ Core 1 (220-1201), A+ Core 2 (220-1202), Security+ (SY0-701 or SY0-801), and the TryHackMe Cyber Security 101 path, including the Obsidian "From your notes" items. It is not affiliated with CompTIA, TryHackMe, or Professor Messer.
 
-The app is a phone-first mastery path. Each unit stays locked until the one before it is mastered, and mastery means a later-day delayed check, not a same-day lucky guess. Sessions are short. The study cards, flashcards, and questions are the full exam-grade set: 53 units, 181 study cards, 1,562 flashcards, and 927 questions, including high-yield A+ 220-1201/220-1202 and Security+ SY0-701/SY0-801 items.
+The app is a phone-first mastery path. Each unit stays locked until the one before it is mastered, and mastery means a later-day delayed check, not a same-day lucky guess. Sessions are short. The study cards, flashcards, and questions are the full exam-grade set: 53 units, 181 study cards, 1,587 flashcards, and 1,054 questions, including high-yield A+ 220-1201/220-1202 and Security+ SY0-701/SY0-801 items.
 
 ## How a unit is mastered
 
@@ -11,7 +11,7 @@ The app is a phone-first mastery path. Each unit stays locked until the one befo
 3. **Mixed retrieval.** Same day. About two thirds of the questions come from this unit and one third from earlier mastered units in the track. 90% or better on first attempts. Under 90% sends the misses back to the drill.
 4. **Delayed check.** Opens the next calendar day. Reversed cards, reworded questions, typed command-line recall, and ordered steps. 90% or better, and every typed command or ordered-step item correct. A miss waits until the next day. Command grading accepts equivalent flags, aliases, and spacing.
 
-Only a passed delayed check marks the unit mastered and opens the next unit. When every unit in an exam domain is mastered, a domain boss (15–20 questions, 90%) opens before the next domain. After every boss in a track, a 30-minute mock in exam proportions opens. Falling short sends the weakest units back into review. The Security+ V8 unit is an optional preview after SY0-701 and does not block the mock.
+Only a passed delayed check marks the unit mastered and opens the next unit. When every unit in an exam domain is mastered, a domain boss (15–20 questions, 90%) opens before the next domain. After every boss in a track, a 30-minute Quick Mock in exam proportions opens, and CompTIA tracks also open Exam Mode: up to 90 questions in 90 minutes, domain-weighted, with flag, palette, review, and an estimated scaled score (pass 675 / 700 / 750). Falling short sends the weakest units back into review. Choose SY0-701 or SY0-801 on the Security+ track; Exam Mode uses that version's weights. The Security+ V8 unit stays optional for mastery and does not block the Quick Mock.
 
 FSRS schedules reviews of mastered items. When those reviews are due, Today puts them first and holds new material. Missing a mastered item drops it into relearning and marks the unit "Needs review" until it is answered correctly again. Self-rated flashcards never unlock a gate. XP and streaks are feedback only.
 

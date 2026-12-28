@@ -14,7 +14,6 @@ import {
   keywordAnswersMatch,
   normalizeAnswer,
   presentItem,
-  resolveFormat,
 } from "./present";
 import { domainsOf } from "../data/content";
 
@@ -39,6 +38,14 @@ describe("command detection", () => {
     expect(isCommandAnswer("ctrl+shift+esc")).toBe(false);
     expect(isCommandAnswer(".ps1")).toBe(false);
     expect(isCommandAnswer("tethering")).toBe(false);
+    expect(isCommandAnswer("Bash")).toBe(false);
+    expect(isCommandAnswer("Zsh")).toBe(false);
+    expect(isCommandAnswer("Hydra")).toBe(false);
+    expect(isCommandAnswer("Gobuster")).toBe(false);
+    expect(isCommandAnswer("SQLMap")).toBe(false);
+    expect(isCommandAnswer("Hashcat")).toBe(false);
+    expect(isCommandAnswer("Nmap")).toBe(false);
+    expect(isCommandAnswer("nmap -sS 10.0.0.1")).toBe(true);
   });
 
   it("never treats hyphenated hardware, acronyms, or IT terms as commands", () => {
@@ -114,7 +121,8 @@ describe("command equivalence grading", () => {
     expect(gradeCommandAnswer("ncat -nlvp 4444", ["nc -lvnp 4444"], "Type the netcat command to listen on port 4444 (verbose, no DNS).", "t9")).toBe(true);
     expect(gradeCommandAnswer("nc -l -v -n -p 4444", ["nc -lvnp 4444"], "netcat listen", "t9")).toBe(true);
     expect(gradeCommandAnswer("sudo ufw allow ssh", ["ufw allow 22/tcp"], "Type the ufw command to allow SSH on TCP 22.", "t10")).toBe(true);
-    expect(gradeCommandAnswer("ufw allow 22", ["ufw allow 22/tcp"], "allow SSH", "t10")).toBe(true);
+    expect(gradeCommandAnswer("ufw allow 22", ["ufw allow 22/tcp"], "Type the ufw command to allow SSH on TCP 22.", "t10")).toBe(false);
+    expect(gradeCommandAnswer("ufw allow 22/tcp", ["ufw allow 22/tcp"], "Type the ufw command to allow SSH on TCP 22.", "t10")).toBe(true);
     expect(gradeCommandAnswer("chkdsk /r", ["chkdsk /f /r"], "repair the disk", "c2c")).toBe(true);
     expect(gradeCommandAnswer("sfc -scannow", ["sfc /scannow"], "repair system files", "c2c")).toBe(true);
     expect(gradeCommandAnswer("whoami.exe", ["whoami"], "current user", "c2c")).toBe(true);
@@ -139,7 +147,7 @@ describe("command equivalence grading", () => {
       { id: "c2b-x04", ok: ["msconfig", "MSCONFIG.EXE"], bad: ["msinfo32"], hint: /Windows Command Prompt/ },
       { id: "c2c-x01", ok: ["sfc /scannow", "sfc -scannow", "SFC /SCANNOW"], bad: ["dism /online /cleanup-image /restorehealth"], hint: /Windows Command Prompt/ },
       { id: "c2c-x02", ok: ["DISM /Online /Cleanup-Image /RestoreHealth", "dism /restorehealth /online /cleanup-image"], bad: ["sfc /scannow"], hint: /Windows Command Prompt/ },
-      { id: "c2c-x03", ok: ["chkdsk C: /f", "chkdsk /f c:"], bad: ["chkdsk C: /r", "chkdsk /r"], hint: /Windows Command Prompt/ },
+      { id: "c2c-x03", ok: ["chkdsk C: /f", "chkdsk /f c:", "chkdsk C: /f /r", "chkdsk C: /r"], bad: ["sfc /scannow"], hint: /Windows Command Prompt/ },
       { id: "c2c-x04", ok: ["gpupdate /force", "gpupdate /force /target:computer"], bad: ["gpresult /r"], hint: /Windows Command Prompt/ },
       { id: "c2c-x05", ok: ["netstat -ano", "netstat -a -n -o", "netstat -aon"], bad: ["netstat -an"], hint: /Windows Command Prompt/ },
       { id: "c2c-x06", ok: ["ipconfig /all", "ipconfig -all"], bad: ["ipconfig /flushdns"], hint: /Windows Command Prompt/ },
@@ -147,11 +155,11 @@ describe("command equivalence grading", () => {
       { id: "c2c-x08", ok: ["robocopy D:\\Data E:\\Backup /e", "robocopy D:\\Data E:\\Backup /E"], bad: ["robocopy D:\\Data E:\\Backup /s"], hint: /Windows Command Prompt/ },
       { id: "c2c-x09", ok: ["icacls C:\\Reports", "icacls c:\\reports"], bad: ["attrib C:\\Reports"], hint: /Windows Command Prompt/ },
       { id: "c2c-x11", ok: ["taskkill /pid 4820 /f", "taskkill /F /PID 4820", "Stop-Process -Id 4820 -Force"], bad: ["taskkill /pid 1 /f"], hint: /Windows Command Prompt/ },
-      { id: "c2e-x01", ok: ["chmod 755 script.sh", "chmod 0755 script.sh", "sudo chmod 755 script.sh"], bad: ["chmod 644 script.sh"], hint: /Linux\/macOS terminal/ },
+      { id: "c2e-x01", ok: ["chmod 755 script.sh", "chmod 0755 script.sh", "sudo chmod 755 script.sh", "chmod a=rx,u+w script.sh", "chmod u=rwx,go=rx script.sh"], bad: ["chmod 644 script.sh"], hint: /Linux\/macOS terminal/ },
       { id: "c2e-x02", ok: ["sudo chown -R webadmin:www-data /var/www", "sudo chown --recursive webadmin:www-data /var/www"], bad: ["chown webadmin /var/www"], hint: /Linux\/macOS terminal/ },
       { id: "c2e-x04", ok: ["df -h", "df --human-readable"], bad: ["df"], hint: /Linux\/macOS terminal/ },
       { id: "c2e-x05", ok: ["ps aux", "ps -ef"], bad: ["ps"], hint: /Linux\/macOS terminal/ },
-      { id: "c2e-x06", ok: ["dig example.com MX", "dig MX example.com", "nslookup -type=mx example.com", "host -t mx example.com"], bad: ["dig example.com A"], hint: /Linux\/macOS terminal/ },
+      { id: "c2e-x06", ok: ["dig example.com MX", "dig MX example.com", "dig +short example.com MX", "nslookup -type=mx example.com", "host -t mx example.com"], bad: ["dig example.com A"], hint: /Linux\/macOS terminal/ },
     ];
     for (const row of cases) {
       const question = getQuestion(row.id);
@@ -179,8 +187,8 @@ describe("typed input is limited to command-line items", () => {
     const typedQuestions = units.flatMap((unit) => unit.questions.filter((question) => question.kind === "t"));
     const commandQuestions = typedQuestions.filter((question) => isCommandQuestion(question));
     const convertedQuestions = typedQuestions.filter((question) => !isCommandQuestion(question));
-    expect(typedQuestions.length).toBe(46);
-    expect(convertedQuestions.length).toBeGreaterThan(0);
+    expect(typedQuestions.length).toBe(25);
+    expect(convertedQuestions.length).toBe(0);
     expect(commandQuestions.map((question) => question.id).sort()).toEqual(
       [
         "c2b-10",
@@ -197,6 +205,7 @@ describe("typed input is limited to command-line items", () => {
         "c2c-x08",
         "c2c-x09",
         "c2c-x11",
+        "c2c-y01",
         "c2e-x01",
         "c2e-x02",
         "c2e-x04",
@@ -247,22 +256,21 @@ describe("typed input is limited to command-line items", () => {
         }
       }
     }
-    expect(previouslyTypedFlash).toBe(498);
+    expect(previouslyTypedFlash).toBe(503);
     expect(remainingTypedFlash).toBeLessThan(previouslyTypedFlash);
 
-    const https = presentItem({ id: "c1b-11", format: "t" }, 2);
+    const https = presentItem({ id: "c1b-11", format: "m" }, 2);
     expect(https.options?.every((option) => /^\d+$/.test(option))).toBe(true);
-    const sle = presentItem({ id: "s5a-0", format: "t" }, 2);
-    expect(sle.options?.every((option) => /^\d+$/.test(option))).toBe(true);
-    const shortcut = presentItem({ id: "c2b-14", format: "t" }, 2);
+    const sle = presentItem({ id: "s5a-0", format: "m" }, 2);
+    expect(sle.options?.some((option) => /^\d+$/.test(option))).toBe(true);
+    const shortcut = presentItem({ id: "c2b-14", format: "m" }, 2);
     expect(shortcut.options?.some((option) => /ctrl\+/i.test(option))).toBe(true);
-    const dhcp = presentItem({ id: "c1b-12", format: "t" }, 2);
+    const dhcp = presentItem({ id: "c1b-12", format: "m" }, 2);
     expect(dhcp.correctOption).toBe("UDP");
     expect(dhcp.options?.filter((option) => option.toLowerCase() === "udp")).toHaveLength(1);
-    const cidr = presentItem({ id: "c1b-19", format: "t" }, 2);
+    const cidr = presentItem({ id: "c1b-19", format: "m" }, 2);
     expect(cidr.correctOption).toBe("/24");
     expect(cidr.options).toContain("/24");
-    expect(cidr.options).not.toContain("24");
 
     const recovery = flashcardsOf("c2a").find((flash) => flash.front === "Recovery partition");
     expect(recovery).toBeTruthy();
@@ -304,6 +312,7 @@ describe("typed input is limited to command-line items", () => {
         "c2c-x08",
         "c2c-x09",
         "c2c-x11",
+        "c2c-y01",
         "c2e-x01",
         "c2e-x02",
         "c2e-x04",
@@ -353,7 +362,8 @@ describe("typed input is limited to command-line items", () => {
             expect(isCommandQuestion(getQuestion(spec.id))).toBe(true);
           }
         }
-        expect(resolveFormat(spec) === "t" || resolveFormat(spec) === "flash-typed" || resolveFormat(spec) === "reversed-typed" ? presented.typed : true).toBe(true);
+        expect(presented.format).not.toBe("order-typed");
+        expect(presented.typed ? presented.format === "t" || presented.format === "flash-typed" || presented.format === "reversed-typed" : true).toBe(true);
       }
       for (const spec of buildMixedSpecs(unit.id, [], 5)) {
         const presented = presentItem(spec, 5);

@@ -24,8 +24,31 @@ import {
   reviewFormatFor,
   type ItemSpec,
 } from "./present";
+import {
+  breakdownFromResults,
+  examPassMark,
+  newExamSession,
+  predictedScaled,
+  remediateIds,
+  scoreExam,
+  weakObjectives,
+} from "./exam";
 import { shuffle } from "./rng";
-import type { ActionResult, BossRecord, MockRecord, Outcome, Progress, Session, Target, UnitRecord, UnitView, Verdict } from "./types";
+import type {
+  ActionResult,
+  BossRecord,
+  ExamRecord,
+  MockRecord,
+  Outcome,
+  Progress,
+  SecurityVersion,
+  Session,
+  StoredAnswer,
+  Target,
+  UnitRecord,
+  UnitView,
+  Verdict,
+} from "./types";
 
 const MOCK_MS = 30 * 60 * 1000;
 const REVIEW_CHUNK = 15;
@@ -68,6 +91,10 @@ export function blankProgress(_now: Date): Progress {
     items: {},
     bosses: {},
     mocks: { c1: undefined, c2: undefined, sec: undefined, thm: undefined },
+    exams: { c1: undefined, c2: undefined, sec: undefined, thm: undefined },
+    securityVersion: "801",
+    practiceSession: null,
+    practiceOutcome: null,
     reviewSession: null,
     reviewOutcome: null,
   };
@@ -104,6 +131,12 @@ function bossRec(progress: Progress, domainId: string): BossRecord {
 function mockRec(progress: Progress, track: TrackId): MockRecord {
   if (!progress.mocks[track]) progress.mocks[track] = { passed: false, bestScore: 0, session: null, outcome: null };
   return progress.mocks[track] as MockRecord;
+}
+
+function examRec(progress: Progress, track: TrackId): ExamRecord {
+  if (!progress.exams) progress.exams = { c1: undefined, c2: undefined, sec: undefined, thm: undefined };
+  if (!progress.exams[track]) progress.exams[track] = { passed: false, bestScaled: 0, attempts: [], session: null, outcome: null };
+  return progress.exams[track] as ExamRecord;
 }
 
 export function dueIds(progress: Progress, now: Date): string[] {
@@ -306,8 +339,10 @@ function passedRatio(correct: number, total: number): boolean {
 
 export function getSession(progress: Progress, target: Target): Session | null {
   if (target.area === "review") return progress.reviewSession;
+  if (target.area === "practice") return progress.practiceSession;
   if (target.area === "boss") return progress.bosses[target.id]?.session ?? null;
   if (target.area === "mock") return progress.mocks[target.id]?.session ?? null;
+  if (target.area === "exam") return null;
   return progress.units[target.id]?.session ?? null;
 }
 
@@ -456,7 +491,152 @@ export function startMock(progress: Progress, track: TrackId, now: Date): Action
   const domains = domainsOf(track).filter((domain) => !domain.optional);
   mock.session = newSession("mock", buildMockSpecs(domains, seed), seed, now, [], { durationMs: MOCK_MS });
   mock.outcome = null;
-  return go(progressNext, `${getTrack(track).short} mock started. 30 minutes.`);
+  return go(progressNext, `${getTrack(track).short} quick mock started. 30 minutes.`);
+}
+
+export function examLockReason(progress: Progress, track: TrackId): string | null {
+  if (track === "thm") return "Exam Mode is for the CompTIA tracks.";
+  return mockLockReason(progress, track);
+}
+
+export function startExam(progress: Progress, track: TrackId, now: Date): ActionResult {
+  const gate = forwardGate(progress, now);
+  if (gate) return stop(progress, gate);
+  const lock = examLockReason(progress, track);
+  if (lock) return stop(progress, lock);
+  if (progress.exams?.[track]?.session) return stop(progress, "Exam Mode is already open.");
+  const progressNext = clone(progress);
+  const exam = examRec(progressNext, track);
+  const seed = takeSeed(progressNext);
+  exam.session = newExamSession(track, progressNext.securityVersion ?? "801", seed, now);
+  exam.outcome = null;
+  return go(progressNext, `${getTrack(track).short} Exam Mode started. Up to 90 questions, 90 minutes.`);
+}
+
+export function setSecurityVersion(progress: Progress, version: SecurityVersion): Progress {
+  const next = clone(progress);
+  next.securityVersion = version;
+  return next;
+}
+
+export function saveExamAnswer(progress: Progress, track: TrackId, answer: StoredAnswer, now: Date): ActionResult {
+  const session = progress.exams?.[track]?.session;
+  if (!session) return stop(progress, "Exam Mode is not open.");
+  if (now.getTime() - new Date(session.startedAt).getTime() >= session.durationMs) return submitExam(progress, track, now);
+  const progressNext = clone(progress);
+  const exam = examRec(progressNext, track);
+  if (!exam.session) return stop(progress, "Exam Mode is not open.");
+  exam.session.answers[exam.session.index] = answer;
+  return go(progressNext, "Answer saved.");
+}
+
+export function flagExamItem(progress: Progress, track: TrackId): ActionResult {
+  const session = progress.exams?.[track]?.session;
+  if (!session) return stop(progress, "Exam Mode is not open.");
+  const progressNext = clone(progress);
+  const exam = examRec(progressNext, track);
+  if (!exam.session) return stop(progress, "Exam Mode is not open.");
+  exam.session.flags[exam.session.index] = !exam.session.flags[exam.session.index];
+  return go(progressNext, exam.session.flags[exam.session.index] ? "Flagged for review." : "Flag cleared.");
+}
+
+export function saveAndJumpExam(progress: Progress, track: TrackId, answer: StoredAnswer | null, index: number, now: Date): ActionResult {
+  let next = progress;
+  if (answer) {
+    const saved = saveExamAnswer(next, track, answer, now);
+    if (!saved.ok) return saved;
+    next = saved.progress;
+  }
+  return jumpExam(next, track, index);
+}
+
+export function jumpExam(progress: Progress, track: TrackId, index: number): ActionResult {
+  const session = progress.exams?.[track]?.session;
+  if (!session) return stop(progress, "Exam Mode is not open.");
+  if (index < 0 || index >= session.specs.length) return stop(progress, "That question is not on this form.");
+  const progressNext = clone(progress);
+  const exam = examRec(progressNext, track);
+  if (!exam.session) return stop(progress, "Exam Mode is not open.");
+  exam.session.index = index;
+  exam.session.phase = "answer";
+  return go(progressNext, "Moved.");
+}
+
+export function reviewExam(progress: Progress, track: TrackId): ActionResult {
+  if (!progress.exams?.[track]?.session) return stop(progress, "Exam Mode is not open.");
+  const progressNext = clone(progress);
+  const exam = examRec(progressNext, track);
+  if (!exam.session) return stop(progress, "Exam Mode is not open.");
+  exam.session.phase = "review";
+  return go(progressNext, "Review your answers before submitting.");
+}
+
+export function submitExam(progress: Progress, track: TrackId, now: Date): ActionResult {
+  const session = progress.exams?.[track]?.session;
+  if (!session) return stop(progress, "Exam Mode is not open.");
+  const progressNext = clone(progress);
+  const exam = examRec(progressNext, track);
+  if (!exam.session) return stop(progress, "Exam Mode is not open.");
+  const scored = scoreExam(exam.session);
+  const passMark = examPassMark(track);
+  const passed = scored.scaled >= passMark;
+  const weak = weakObjectives(scored.objectives);
+  exam.session = null;
+  exam.bestScaled = Math.max(exam.bestScaled, scored.scaled);
+  exam.passed = exam.passed || passed;
+  exam.attempts = exam.attempts.concat({
+    at: now.toISOString(),
+    scaled: scored.scaled,
+    rawCorrect: scored.correct,
+    rawTotal: scored.total,
+    passed,
+    version: progressNext.securityVersion ?? "801",
+    domains: scored.domains,
+    weakObjectives: weak,
+  });
+  exam.outcome = {
+    code: passed ? "exam-pass" : "exam-fail",
+    passed,
+    score: scored.correct / scored.total,
+    scaled: scored.scaled,
+    passMark,
+    domains: scored.domains,
+    weakObjectives: weak,
+    detail: `Estimated scaled score ${scored.scaled} of 900. Pass mark ${passMark}. ${passed ? "That estimate meets the official pass mark." : "That estimate is below the official pass mark."} CompTIA does not publish its scaling, so this score is an estimate. Raw ${scored.correct}/${scored.total}. Unanswered items counted as wrong.`,
+  };
+  return go(progressNext, exam.outcome.detail);
+}
+
+export function startRemediation(progress: Progress, track: TrackId, objectives: string[], now: Date): ActionResult {
+  if (progress.practiceSession) return stop(progress, "A remediation session is already open.");
+  const progressNext = clone(progress);
+  const seed = takeSeed(progressNext);
+  const ids = remediateIds(track, progressNext.securityVersion ?? "801", objectives, seed);
+  if (ids.length === 0) return stop(progress, "No practice items were found for those objectives.");
+  progressNext.practiceSession = newSession(
+    "practice",
+    ids.map((id) => ({ id, format: drillFormatFor(id) })),
+    seed,
+    now,
+    [],
+  );
+  progressNext.practiceOutcome = null;
+  return go(progressNext, "Remediation practice started.");
+}
+
+export function readinessFor(progress: Progress, track: TrackId) {
+  const version = progress.securityVersion ?? "801";
+  const units = unitsInTrack(track).filter((unit) => (version === "801" || track !== "sec" ? true : unit.weight !== "new version"));
+  const mastered = units.filter((unit) => progress.units[unit.id]?.stage === "mastered").length;
+  const masteryRatio = units.length ? mastered / units.length : 0;
+  const attempts = progress.exams?.[track]?.attempts ?? [];
+  return {
+    predicted: predictedScaled(attempts, masteryRatio),
+    passMark: examPassMark(track),
+    masteryRatio,
+    attempts: attempts.length,
+    lastScaled: attempts.at(-1)?.scaled ?? null,
+  };
 }
 
 export function startReview(progress: Progress, now: Date): ActionResult {
@@ -515,7 +695,11 @@ function finishMixed(progress: Progress, unit: UnitRecord, session: Session, now
 function finishDelayed(progress: Progress, unitId: string, unit: UnitRecord, session: Session, now: Date): ActionResult {
   const { correct, total, missed } = scoreOf(session);
   const score = percent(correct, total);
-  const typedOk = session.specs.every((spec, index) => !isTypedFormat(resolveFormat(spec)) || session.results[index] === true);
+  const typedOk = session.specs.every((spec, index) => {
+    const format = resolveFormat(spec);
+    const critical = isTypedFormat(format) || format === "o";
+    return !critical || session.results[index] === true;
+  });
   unit.session = null;
   if (passedRatio(correct, total) && typedOk) {
     unit.stage = "mastered";
@@ -566,6 +750,8 @@ function finishBoss(progress: Progress, domainId: string, session: Session): Act
   const { correct, total } = scoreOf(session);
   const score = percent(correct, total);
   const domain = getDomain(domainId);
+  const breakdown = breakdownFromResults(session.specs, session.results, domain.track, progress.securityVersion ?? "801");
+  const weak = weakObjectives(breakdown.objectives);
   boss.session = null;
   if (passedRatio(correct, total)) {
     boss.passed = true;
@@ -574,6 +760,8 @@ function finishBoss(progress: Progress, domainId: string, session: Session): Act
       code: "boss-pass",
       passed: true,
       score,
+      domains: breakdown.domains,
+      weakObjectives: weak,
       detail: `${domain.name} boss passed at ${Math.round(score * 100)}%. ${next}`,
     };
   } else {
@@ -582,6 +770,8 @@ function finishBoss(progress: Progress, domainId: string, session: Session): Act
       passed: false,
       score,
       weakUnitIds: weakUnits(session),
+      domains: breakdown.domains,
+      weakObjectives: weak,
       detail: `${domain.name} boss was ${Math.round(score * 100)}%. 90% is required. Clear the misses, then try the boss again.`,
     };
   }
@@ -606,6 +796,8 @@ function finishMock(progress: Progress, track: TrackId, session: Session): Actio
   const score = percent(correct, total);
   mock.session = null;
   mock.bestScore = Math.max(mock.bestScore, score);
+  const breakdown = breakdownFromResults(session.specs, session.results, track, progress.securityVersion ?? "801");
+  const weakObjs = weakObjectives(breakdown.objectives);
   if (passedRatio(correct, total)) {
     mock.passed = true;
     const optional = unitsInTrack(track).find((unit) => isOptionalUnit(unit));
@@ -613,9 +805,11 @@ function finishMock(progress: Progress, track: TrackId, session: Session): Actio
       code: "mock-pass",
       passed: true,
       score,
+      domains: breakdown.domains,
+      weakObjectives: weakObjs,
       detail: optional && progress.units[optional.id]?.stage !== "mastered"
-        ? `${getTrack(track).short} mock passed at ${Math.round(score * 100)}%. The optional ${optional.code} preview is there when you want it.`
-        : `${getTrack(track).short} mock passed at ${Math.round(score * 100)}%. This track is exam ready.`,
+        ? `${getTrack(track).short} quick mock passed at ${Math.round(score * 100)}%. The optional ${optional.code} preview is there when you want it.`
+        : `${getTrack(track).short} quick mock passed at ${Math.round(score * 100)}%. This track is exam ready.`,
     };
   } else {
     const weak = weakUnits(session);
@@ -624,7 +818,9 @@ function finishMock(progress: Progress, track: TrackId, session: Session): Actio
       passed: false,
       score,
       weakUnitIds: weak,
-      detail: `${getTrack(track).short} mock was ${Math.round(score * 100)}%. The weakest units go back into review: ${weak.map((id) => getUnit(id).name).join(", ")}.`,
+      domains: breakdown.domains,
+      weakObjectives: weakObjs,
+      detail: `${getTrack(track).short} quick mock was ${Math.round(score * 100)}%. The weakest units go back into review: ${weak.map((id) => getUnit(id).name).join(", ")}.`,
     };
   }
   return go(progress, mock.outcome.detail);
@@ -714,6 +910,17 @@ export function continueSession(progress: Progress, target: Target, now: Date): 
   if (nextSession.kind === "mock") {
     if (target.area !== "mock") return stop(progress, "This session is out of place.");
     return finishMock(progressNext, target.id, nextSession);
+  }
+  if (nextSession.kind === "practice") {
+    progressNext.practiceSession = null;
+    const { correct, total } = scoreOf(nextSession);
+    progressNext.practiceOutcome = {
+      code: "practice-done",
+      passed: true,
+      score: percent(correct, total),
+      detail: `Remediation practice ${correct}/${total}. Missed objectives stay on the readiness summary until you retest them.`,
+    };
+    return go(progressNext, progressNext.practiceOutcome.detail);
   }
   return finishReview(progressNext, now);
 }
@@ -929,15 +1136,19 @@ function activeForTrack(progress: Progress, track: TrackId, now: Date): HomeActi
 export function dismissOutcome(progress: Progress, target: Target): Progress {
   const progressNext = clone(progress);
   if (target.area === "review") progressNext.reviewOutcome = null;
+  else if (target.area === "practice") progressNext.practiceOutcome = null;
   else if (target.area === "boss" && progressNext.bosses[target.id]) progressNext.bosses[target.id].outcome = null;
   else if (target.area === "mock" && progressNext.mocks[target.id]) progressNext.mocks[target.id]!.outcome = null;
+  else if (target.area === "exam" && progressNext.exams?.[target.id]) progressNext.exams[target.id]!.outcome = null;
   else if (target.area === "unit" && progressNext.units[target.id]) progressNext.units[target.id].outcome = null;
   return progressNext;
 }
 
 export function outcomeOf(progress: Progress, target: Target): Outcome | null {
   if (target.area === "review") return progress.reviewOutcome;
+  if (target.area === "practice") return progress.practiceOutcome;
   if (target.area === "boss") return progress.bosses[target.id]?.outcome ?? null;
   if (target.area === "mock") return progress.mocks[target.id]?.outcome ?? null;
+  if (target.area === "exam") return progress.exams?.[target.id]?.outcome ?? null;
   return progress.units[target.id]?.outcome ?? null;
 }

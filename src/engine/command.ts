@@ -285,6 +285,7 @@ const VALUE_FLAGS: Record<string, Set<string>> = {
   nslookup: new Set(["-type", "-query", "-q"]),
   host: new Set(["-t"]),
   dig: new Set([]),
+  capa: new Set([]),
   chkdsk: new Set([]),
   ipconfig: new Set([]),
   netstat: new Set([]),
@@ -382,6 +383,28 @@ const POWERSHELL_VERBS = new Set([
 ]);
 
 const AMBIGUOUS_BARE_HEADS = new Set(["format", "services", "tree"]);
+
+/** Shell and tool names that are not a command line until they have arguments. */
+const BARE_TOOL_OR_SHELL = new Set([
+  "bash",
+  "zsh",
+  "sh",
+  "fish",
+  "nmap",
+  "hashcat",
+  "hydra",
+  "gobuster",
+  "sqlmap",
+  "john",
+  "msfconsole",
+  "msfvenom",
+  "capa",
+  "wireshark",
+  "tcpdump",
+  "burp",
+  "nikto",
+  "dirb",
+]);
 
 const COMMAND_SUBCOMMANDS: Record<string, Set<string>> = {
   apt: new Set(["update", "install", "upgrade", "remove", "search", "list"]),
@@ -502,7 +525,7 @@ function looksLikeSingleCommand(text: string): boolean {
   const head = headOf(first);
   if (!isKnownCommandHead(head) && !/\.(msc|exe)$/i.test(first)) return false;
   const rest = tokens.slice(index + 1);
-  if (rest.length === 0) return !AMBIGUOUS_BARE_HEADS.has(head);
+  if (rest.length === 0) return !AMBIGUOUS_BARE_HEADS.has(head) && !BARE_TOOL_OR_SHELL.has(head);
   if (/\.(msc|exe)$/i.test(first)) return rest.every((token) => isCliToken(token, head));
   return rest.every((token) => isCliToken(token, head));
 }
@@ -515,9 +538,14 @@ function isCommandList(text: string, splitter: RegExp): boolean {
   return parts.length > 1 && parts.every((part) => looksLikeSingleCommand(part));
 }
 
+export function isBareToolOrShell(text: string): boolean {
+  return BARE_TOOL_OR_SHELL.has(text.trim().toLowerCase());
+}
+
 export function isCommandAnswer(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
+  if (isBareToolOrShell(trimmed)) return false;
   if (looksLikeSingleCommand(trimmed)) return true;
   if (isCommandList(trimmed, /\s+\/\s+|,\s+/)) return true;
   return isCommandList(trimmed, /\s+and\s+/i);
@@ -644,7 +672,10 @@ function parseCommand(value: string, shell: ShellFamily): ParsedCommand | null {
   const valueFlags = VALUE_FLAGS[head] ?? new Set<string>();
   for (let index = start + 1; index < tokens.length; index++) {
     const token = tokens[index];
-    const looksFlag = token.startsWith("-") || ((shell === "windows" || shell === "any" || shell === "powershell") && token.startsWith("/") && token.length > 1);
+    const looksFlag =
+      token.startsWith("-") ||
+      (head === "dig" && token.startsWith("+") && token.length > 1) ||
+      ((shell === "windows" || shell === "any" || shell === "powershell") && token.startsWith("/") && token.length > 1);
     if (!looksFlag) {
       args.push(shell === "unix" ? token : token.toLowerCase());
       continue;
@@ -686,9 +717,70 @@ function chkdskFamily(parsed: ParsedCommand): ParsedCommand {
   return { ...parsed, flags: [...flags].sort() };
 }
 
+function chmodBits(token: string): string | null {
+  if (/^[0-7]{3,4}$/.test(token)) {
+    const oct = token.slice(-3);
+    return oct
+      .split("")
+      .map((digit) => {
+        const value = Number(digit);
+        return `${value & 4 ? "r" : "-"}${value & 2 ? "w" : "-"}${value & 1 ? "x" : "-"}`;
+      })
+      .join("");
+  }
+  return symbolicChmod(token);
+}
+
+function symbolicChmod(token: string): string | null {
+  if (!/^[ugoa]*[+\-=][rwx]+(?:,[ugoa]*[+\-=][rwx]+)*$/.test(token)) return null;
+  const bits = ["-", "-", "-", "-", "-", "-", "-", "-", "-"];
+  const apply = (who: string, op: string, perm: string) => {
+    const targets = who === "a" || who === "" ? [0, 1, 2] : [...who].map((letter) => (letter === "u" ? 0 : letter === "g" ? 1 : 2));
+    for (const target of targets) {
+      for (const [offset, letter] of [
+        [0, "r"],
+        [1, "w"],
+        [2, "x"],
+      ] as const) {
+        const index = target * 3 + offset;
+        if (op === "=") bits[index] = perm.includes(letter) ? letter : "-";
+        else if (op === "+") {
+          if (perm.includes(letter)) bits[index] = letter;
+        } else if (perm.includes(letter)) bits[index] = "-";
+      }
+    }
+  };
+  for (const clause of token.split(",")) {
+    const match = clause.match(/^([ugoa]*)([+\-=])([rwx]+)$/);
+    if (!match) return null;
+    apply(match[1] || "a", match[2], match[3]);
+  }
+  return bits.join("");
+}
+
+function chmodFamily(parsed: ParsedCommand): ParsedCommand {
+  if (parsed.head !== "chmod" || parsed.args.length === 0) return parsed;
+  const mode = chmodBits(parsed.args[0]);
+  if (!mode) return parsed;
+  return { ...parsed, args: [mode, ...parsed.args.slice(1)] };
+}
+
+function digFamily(parsed: ParsedCommand): ParsedCommand {
+  if (parsed.head !== "dig") return parsed;
+  const flags = parsed.flags.filter((flag) => flag !== "+short" && flag !== "+noall" && flag !== "+answer");
+  return { ...parsed, flags: [...new Set(flags)].sort() };
+}
+
+function capaFamily(parsed: ParsedCommand): ParsedCommand {
+  if (parsed.head !== "capa") return parsed;
+  const flags = parsed.flags.filter((flag) => flag !== "-v" && flag !== "-vv" && flag !== "-vvv");
+  const args = parsed.args.filter((arg) => arg !== "-v" && arg !== "-vv" && arg !== "-vvv");
+  return { ...parsed, flags: [...new Set(flags)].sort(), args };
+}
+
 function ufwFamily(parsed: ParsedCommand): ParsedCommand {
   if (parsed.head !== "ufw") return parsed;
-  const args = parsed.args.map((arg) => arg.replace(/\/tcp$/i, "").replace(/^ssh$/i, "22").replace(/^openssh$/i, "22"));
+  const args = parsed.args.map((arg) => arg.replace(/^ssh$/i, "22/tcp").replace(/^openssh$/i, "22/tcp"));
   return { ...parsed, args };
 }
 
@@ -709,7 +801,17 @@ function dirHiddenFamily(parsed: ParsedCommand): ParsedCommand {
 }
 
 function variantsOf(parsed: ParsedCommand, shell: ShellFamily): string[] {
-  const families = [parsed, pingFamily(parsed, shell), chkdskFamily(parsed), ufwFamily(parsed), ncFamily(parsed), dirHiddenFamily(parsed)];
+  const families = [
+    parsed,
+    pingFamily(parsed, shell),
+    chkdskFamily(parsed),
+    chmodFamily(parsed),
+    digFamily(parsed),
+    capaFamily(parsed),
+    ufwFamily(parsed),
+    ncFamily(parsed),
+    dirHiddenFamily(parsed),
+  ];
   return [...new Set(families.map(parsedKey))];
 }
 
@@ -737,9 +839,12 @@ function extraAccepts(accept: string, prompt: string, shell: ShellFamily): strin
   if (lower.startsWith("nc ") || lower.startsWith("ncat ") || lower.startsWith("netcat ")) {
     extras.push("nc -lvnp 4444", "nc -nlvp 4444", "nc -l -v -n -p 4444", "ncat -lvnp 4444", "netcat -lvnp 4444", "nc -lvnp 4444");
   }
-  if (lower.startsWith("ufw ")) extras.push("ufw allow 22/tcp", "sudo ufw allow 22/tcp", "ufw allow 22", "ufw allow ssh", "sudo ufw allow ssh");
-  if (/\bchkdsk\b/.test(lower) && /\/r\b|-r\b/.test(lower) && !/\/f\b|-f\b/.test(prompt.toLowerCase())) {
-    extras.push("chkdsk /r", "chkdsk /f /r", "chkdsk -r", "chkdsk /r /f");
+  if (lower.startsWith("ufw ")) {
+    extras.push("ufw allow 22/tcp", "sudo ufw allow 22/tcp", "ufw allow ssh/tcp", "sudo ufw allow ssh/tcp");
+    if (!/\btcp\b/i.test(prompt)) extras.push("ufw allow 22", "ufw allow ssh", "sudo ufw allow ssh");
+  }
+  if (/\bchkdsk\b/.test(lower)) {
+    extras.push("chkdsk C: /f", "chkdsk C: /r", "chkdsk C: /f /r", "chkdsk C: /r /f", "chkdsk /f C:", "chkdsk /r C:", "chkdsk /f /r C:", "chkdsk.exe C: /f /r");
   }
   if (/\bsfc\b/.test(lower) && /scannow/.test(lower)) extras.push("sfc /scannow", "sfc -scannow", "sfc.exe /scannow", "sfc/scannow");
   if (/\bipconfig\b/.test(lower) && /\/all\b|-all\b/.test(lower)) extras.push("ipconfig /all", "ipconfig -all", "ipconfig.exe /all", "ipconfig/all");
@@ -750,7 +855,23 @@ function extraAccepts(accept: string, prompt: string, shell: ShellFamily): strin
   if (/\bdism\b/.test(lower) && /restorehealth/.test(lower)) {
     extras.push("DISM /Online /Cleanup-Image /RestoreHealth", "dism.exe /Online /Cleanup-Image /RestoreHealth");
   }
-  if (/\bchmod\b/.test(lower) && /\b755\b/.test(lower)) extras.push("chmod 755 script.sh", "chmod 0755 script.sh", "sudo chmod 755 script.sh");
+  if (/\bchmod\b/.test(lower) && (/\b755\b/.test(lower) || /rwxr-xr-x/.test(prompt))) {
+    extras.push(
+      "chmod 755 script.sh",
+      "chmod 0755 script.sh",
+      "sudo chmod 755 script.sh",
+      "chmod u=rwx,go=rx script.sh",
+      "chmod a=rx,u+w script.sh",
+      "chmod a+rx,u+w script.sh",
+      "chmod ugo=rx,u+w script.sh",
+    );
+  }
+  if (/\bdig\b/.test(lower)) {
+    extras.push("dig +short example.com MX", "dig example.com MX +short", "dig +short MX example.com", "dig MX example.com +short");
+  }
+  if (/\bcapa\b/.test(lower) || /\bcapa\b/.test(prompt.toLowerCase())) {
+    extras.push("capa -v", "capa -vv", "capa -v sample.exe", "capa -vv sample.exe");
+  }
   if (/\bdf\b/.test(lower)) extras.push("df -h", "df --human-readable");
   if (/\bmsconfig\b/.test(lower)) extras.push("msconfig", "msconfig.exe");
   if (/\bping\b/i.test(prompt) && /windows/i.test(prompt)) extras.push(accept.replace(/-c\s+/i, "-n "));

@@ -3,7 +3,7 @@ import { blankProgress, blankUnit } from "./mastery";
 import { isTypedFormat, resolveFormat, type Format } from "./present";
 import type { Progress, Session, ThemeChoice, UnitRecord } from "./types";
 
-const FORMATS = new Set<Format>(["m", "t", "o", "p", "m-reword", "order-typed", "flash-mc", "flash-typed", "reversed-mc", "reversed-typed"]);
+const FORMATS = new Set<Format>(["m", "t", "o", "p", "r", "c", "s", "m-reword", "order-typed", "flash-mc", "flash-typed", "reversed-mc", "reversed-typed"]);
 
 export const V3_KEY = "master-study-shane-v3";
 export const V2_KEY = "master-study-shane-v2";
@@ -19,7 +19,7 @@ type V2Progress = {
 };
 
 const STAGES = new Set(["teach", "drill", "mixed", "delayed", "mastered"]);
-const KINDS = new Set(["recall", "drill", "mixed", "delayed", "review", "boss", "mock"]);
+const KINDS = new Set(["recall", "drill", "mixed", "delayed", "review", "boss", "mock", "practice"]);
 const THEMES = new Set<ThemeChoice>(["system", "light", "dark"]);
 
 function num(value: unknown): number {
@@ -74,7 +74,7 @@ function reviveSession(session: Session): Session {
       const before = asFormat(session.specs[i]?.format ?? "");
       const after = asFormat(specs[i]?.format ?? "");
       if (!before || !after) continue;
-      if (isTypedFormat(before) && !isTypedFormat(after) && results[i] === false) {
+      if ((isTypedFormat(before) || before === "order-typed") && !isTypedFormat(after) && results[i] === false) {
         results[i] = null;
         index = Math.min(index, i);
         reopened = true;
@@ -197,6 +197,22 @@ export function importProgress(rawText: string): { ok: true; progress: Progress 
         passed: record.passed === true,
         bestScore: num(record.bestScore),
         session: sanitizeSession(record.session),
+        outcome: record.outcome ?? null,
+      };
+    }
+  }
+  progress.securityVersion = source.securityVersion === "701" ? "701" : "801";
+  progress.practiceSession = sanitizeSession(source.practiceSession);
+  progress.practiceOutcome = source.practiceOutcome && typeof source.practiceOutcome === "object" ? source.practiceOutcome : null;
+  if (source.exams && typeof source.exams === "object") {
+    for (const track of ["c1", "c2", "sec", "thm"] as const) {
+      const record = source.exams[track];
+      if (!record) continue;
+      progress.exams[track] = {
+        passed: record.passed === true,
+        bestScaled: num(record.bestScaled),
+        attempts: Array.isArray(record.attempts) ? record.attempts : [],
+        session: record.session && typeof record.session === "object" ? record.session : null,
         outcome: record.outcome ?? null,
       };
     }

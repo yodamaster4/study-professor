@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { TrackId } from "./data/content";
 import { startReview } from "./engine/mastery";
 import type { ActionResult } from "./engine/types";
-import { BossScreen, MockScreen, ReviewScreen } from "./ui/GateScreen";
+import { BossScreen, ExamScreen, MockScreen, PracticeScreen, ReviewScreen } from "./ui/GateScreen";
 import { Path } from "./ui/Path";
 import { ProgressScreen } from "./ui/ProgressScreen";
 import { Sheets } from "./ui/Sheets";
@@ -17,6 +17,8 @@ type Screen =
   | { name: "unit"; unitId: string }
   | { name: "boss"; domainId: string }
   | { name: "mock"; trackId: TrackId }
+  | { name: "exam"; trackId: TrackId }
+  | { name: "practice" }
   | { name: "review" };
 
 export function App() {
@@ -79,18 +81,22 @@ export function App() {
       <main className="screen">
         {banner ? <p className="callout warn">{banner}</p> : null}
         {screen.name === "today" ? <Today progress={progress} now={now} onApply={apply} onOpen={setScreen} /> : null}
-        {screen.name === "path" ? <Path progress={progress} now={now} onOpen={setScreen} /> : null}
+        {screen.name === "path" ? <Path progress={progress} now={now} onOpen={setScreen} onChange={setProgress} /> : null}
         {screen.name === "sheets" ? <Sheets /> : null}
         {screen.name === "progress" ? <ProgressScreen progress={progress} muted={muted} onMuteChange={(next) => { writeMuted(next); setMuted(next); }} onChange={setProgress} /> : null}
         {screen.name === "unit" ? (
           <UnitScreen progress={progress} unitId={screen.unitId} now={now} onApply={apply} onBack={() => setScreen({ name: "today" })} onReviews={openReviews} />
         ) : null}
         {screen.name === "boss" ? (
-          <BossScreen progress={progress} domainId={screen.domainId} now={now} onApply={apply} onBack={() => setScreen({ name: "today" })} onReviews={openReviews} />
+          <BossScreen progress={progress} domainId={screen.domainId} now={now} onApply={apply} onBack={() => setScreen({ name: "today" })} onReviews={openReviews} onPractice={() => setScreen({ name: "practice" })} />
         ) : null}
         {screen.name === "mock" ? (
-          <MockScreen progress={progress} trackId={screen.trackId} now={now} onApply={apply} onBack={() => setScreen({ name: "today" })} onReviews={openReviews} />
+          <MockScreen progress={progress} trackId={screen.trackId} now={now} onApply={apply} onBack={() => setScreen({ name: "today" })} onReviews={openReviews} onPractice={() => setScreen({ name: "practice" })} />
         ) : null}
+        {screen.name === "exam" ? (
+          <ExamScreen progress={progress} trackId={screen.trackId} now={now} onApply={apply} onBack={() => setScreen({ name: "today" })} onReviews={openReviews} onPractice={() => setScreen({ name: "practice" })} />
+        ) : null}
+        {screen.name === "practice" ? <PracticeScreen progress={progress} now={now} onApply={apply} onBack={() => setScreen({ name: "today" })} /> : null}
         {screen.name === "review" ? <ReviewScreen progress={progress} now={now} onApply={apply} onBack={() => setScreen({ name: "today" })} /> : null}
       </main>
     </div>
