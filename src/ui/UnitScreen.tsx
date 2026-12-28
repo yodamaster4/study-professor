@@ -166,11 +166,17 @@ function MissedItem({ id }: { id: string }) {
   const answer =
     question.kind === "m"
       ? question.options[0]
-      : question.kind === "t"
-        ? question.accept.join(" or ")
-        : question.kind === "o"
-          ? question.steps.join(" → ")
-          : question.pairs.map((pair) => `${pair[0]} → ${pair[1]}`).join(" · ");
+      : question.kind === "r"
+        ? question.options.slice(0, question.choose).join(" · ")
+        : question.kind === "t"
+          ? question.accept.join(" or ")
+          : question.kind === "o"
+            ? question.steps.join(" → ")
+            : question.kind === "c"
+              ? question.fields.map((field) => `${field.label}: ${field.answer}`).join(" · ")
+              : question.kind === "s"
+                ? question.items.map((item) => `${item.text} → ${item.category}`).join(" · ")
+                : question.pairs.map((pair) => `${pair[0]} → ${pair[1]}`).join(" · ");
   return (
     <div className="miss">
       <p>{question.prompt}</p>

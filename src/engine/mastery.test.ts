@@ -21,7 +21,7 @@ import {
   submitAnswer,
   unlockReason,
 } from "./mastery";
-import { buildMixedSpecs, gradeItem, isTypedFormat, presentItem, type ItemSpec } from "./present";
+import { buildMixedSpecs, gradeItem, presentItem, type ItemSpec } from "./present";
 import type { Progress, Target } from "./types";
 
 const on = (day: number, hour = 12, minute = 0) => new Date(2026, 11, day, hour, minute);
@@ -129,10 +129,10 @@ describe("mastery gates", () => {
     progress = clearDue(passed, on(18));
     const delayed = must(startDelayed(progress, "c1a", on(18)));
     const specs = getSession(delayed, target)?.specs ?? [];
-    const typed = specs.filter((spec) => isTypedFormat(spec.format));
-    expect(typed.length).toBeGreaterThan(0);
-    expect(specs.some((spec) => spec.format === "order-typed" || spec.format === "t")).toBe(true);
-    const typedMiss = pump(delayed, target, on(18), (spec) => spec.id !== typed[0].id);
+    const ordered = specs.filter((spec) => spec.format === "o");
+    expect(ordered.length).toBeGreaterThan(0);
+    expect(specs.some((spec) => spec.format === "order-typed")).toBe(false);
+    const typedMiss = pump(delayed, target, on(18), (spec) => spec.id !== ordered[0].id);
     expect(typedMiss.units.c1a.stage).toBe("delayed");
     expect(typedMiss.units.c1a.outcome?.detail).toMatch(/typed|ordered-step/);
     expect(typedMiss.units.c1a.correctivePending).toBe(true);
@@ -300,10 +300,10 @@ describe("FSRS review gate", () => {
 
 describe("question grades", () => {
   it("proves recall in the item's own format and ignores self-rating", () => {
-    const port = getUnit("c1b").questions.find((question) => question.kind === "t" && question.accept.includes("443"));
-    expect(port?.kind).toBe("t");
-    if (port?.kind !== "t") throw new Error("missing typed port question");
-    const portItem = presentItem({ id: port.id, format: "t" }, 2);
+    const port = getUnit("c1b").questions.find((question) => question.id === "c1b-11");
+    expect(port?.kind).toBe("m");
+    if (port?.kind !== "m") throw new Error("missing HTTPS port question");
+    const portItem = presentItem({ id: port.id, format: "m" }, 2);
     expect(portItem.typed).toBe(false);
     expect(portItem.options).toContain("443");
     expect(gradeItem(portItem, { type: "choice", value: "443" }).correct).toBe(true);
@@ -320,9 +320,10 @@ describe("question grades", () => {
       const item = presentItem({ id: order.id, format: "o" }, 3);
       expect(gradeItem(item, { type: "order", values: order.steps }).correct).toBe(true);
       expect(gradeItem(item, { type: "order", values: [...order.steps].reverse() }).correct).toBe(false);
-      const typedOrder = presentItem({ id: order.id, format: "order-typed" }, 4);
-      expect(typedOrder.prompt).toContain(order.steps[0]);
-      expect(gradeItem(typedOrder, { type: "text", value: (typedOrder.orderKey ?? []).join(",") }).correct).toBe(true);
+      const delayedOrder = presentItem({ id: order.id, format: "order-typed" }, 4);
+      expect(delayedOrder.format).toBe("o");
+      expect(delayedOrder.typed).toBe(false);
+      expect(gradeItem(delayedOrder, { type: "order", values: order.steps }).correct).toBe(true);
     }
     const match = getUnit("c1a").questions.find((question) => question.kind === "p");
     if (match?.kind === "p") {

@@ -6,10 +6,12 @@ import { gradeItem, presentItem, type Format, type Presented, type UserInput } f
 import type { ActionResult, Progress, Session, Target } from "../engine/types";
 import { playAnswerSound } from "./sound";
 
-function formatLabel(format: Format): string {
+export function formatLabel(format: Format): string {
   if (format === "o") return "Tap in the right order";
-  if (format === "order-typed") return "Type the order";
   if (format === "p") return "Match each item";
+  if (format === "r") return "Choose all that apply";
+  if (format === "c") return "Complete the configuration";
+  if (format === "s") return "Sort each item";
   if (format === "t" || format === "flash-typed" || format === "reversed-typed") return "Type the command";
   return "Choose one";
 }
@@ -28,9 +30,12 @@ export function SessionPlayer({
   const session = getSession(progress, target);
   const spec = currentSpec(progress, target);
   const [choice, setChoice] = useState("");
+  const [choices, setChoices] = useState<string[]>([]);
   const [text, setText] = useState("");
   const [used, setUsed] = useState<number[]>([]);
   const [pairs, setPairs] = useState<Record<string, string>>({});
+  const [config, setConfig] = useState<Record<string, string>>({});
+  const [sorted, setSorted] = useState<Record<string, string>>({});
   const [tick, setTick] = useState(() => Date.now());
   const expired = useRef(false);
   const remaining = session?.kind === "mock" && session.durationMs ? session.durationMs - (tick - new Date(session.startedAt).getTime()) : null;
@@ -44,9 +49,12 @@ export function SessionPlayer({
 
   useEffect(() => {
     setChoice("");
+    setChoices([]);
     setText("");
     setUsed([]);
     setPairs({});
+    setConfig({});
+    setSorted({});
   }, [spec?.id, session?.phase, session?.index]);
 
   useEffect(() => {
@@ -58,11 +66,11 @@ export function SessionPlayer({
   if (!session || !spec) return null;
   const item = presentItem(spec, session.seed);
   const position = session.kind === "drill" || session.kind === "recall" ? session.cleared.length + 1 : session.index + 1;
-  const ready = answerReady(item, choice, text, used, pairs);
+  const ready = answerReady(item, choice, choices, text, used, pairs, config, sorted);
 
   function check() {
     if (!ready || session?.phase !== "answer") return;
-    const verdict = gradeItem(item, inputFor(item, choice, text, used, pairs));
+    const verdict = gradeItem(item, inputFor(item, choice, choices, text, used, pairs, config, sorted));
     playAnswerSound(verdict.correct);
     onApply(submitAnswer(progress, target, verdict, now));
   }
@@ -83,21 +91,56 @@ export function SessionPlayer({
         <p className="recall">Estimated recall {Math.round(retrievability(progress.items[item.id].fsrs!, now) * 100)}%</p>
       ) : null}
       {sessionNote(session) ? <p className="muted">{sessionNote(session)}</p> : null}
-      <h2 className="prompt">
-        {item.prompt}
-        {item.fromNotes ? <span className="note">From your notes</span> : null}
-      </h2>
+      <QuestionBody item={item} />
       {session.phase === "feedback" ? (
         <Feedback item={item} correct={session.lastCorrect === true} onContinue={() => onApply(continueSession(progress, target, now))} />
       ) : (
         <>
-          <AnswerFields item={item} choice={choice} text={text} used={used} pairs={pairs} setChoice={setChoice} setText={setText} setUsed={setUsed} setPairs={setPairs} onCheck={check} />
+          <AnswerFields
+            item={item}
+            choice={choice}
+            choices={choices}
+            text={text}
+            used={used}
+            pairs={pairs}
+            config={config}
+            sorted={sorted}
+            setChoice={setChoice}
+            setChoices={setChoices}
+            setText={setText}
+            setUsed={setUsed}
+            setPairs={setPairs}
+            setConfig={setConfig}
+            setSorted={setSorted}
+            onCheck={check}
+          />
           <button className="primary" type="button" disabled={!ready} onClick={check}>
             Check
           </button>
         </>
       )}
     </section>
+  );
+}
+
+export function QuestionBody({ item }: { item: Presented }) {
+  return (
+    <>
+      {item.exhibit ? <ExhibitView exhibit={item.exhibit} /> : null}
+      <h2 className="prompt">
+        {item.prompt}
+        {item.fromNotes ? <span className="note">From your notes</span> : null}
+      </h2>
+    </>
+  );
+}
+
+export function ExhibitView({ exhibit }: { exhibit: { kind: "text" | "svg"; title?: string; body: string } }) {
+  return (
+    <figure className="exhibit">
+      {exhibit.title ? <figcaption>{exhibit.title}</figcaption> : null}
+      {exhibit.kind === "svg" ? <div className="exhibit-svg" dangerouslySetInnerHTML={{ __html: exhibit.body }} /> : <pre>{exhibit.body}</pre>}
+    </figure>
   );
 }
 
@@ -127,29 +170,64 @@ function explanationWithAnswer(item: Presented): string {
   }
 }
 
-function AnswerFields({
+export function AnswerFields({
   item,
   choice,
+  choices,
   text,
   used,
   pairs,
+  config,
+  sorted,
   setChoice,
+  setChoices,
   setText,
   setUsed,
   setPairs,
+  setConfig,
+  setSorted,
   onCheck,
 }: {
   item: Presented;
   choice: string;
+  choices: string[];
   text: string;
   used: number[];
   pairs: Record<string, string>;
+  config: Record<string, string>;
+  sorted: Record<string, string>;
   setChoice: (value: string) => void;
+  setChoices: (value: string[]) => void;
   setText: (value: string) => void;
   setUsed: (value: number[]) => void;
   setPairs: (value: Record<string, string>) => void;
+  setConfig: (value: Record<string, string>) => void;
+  setSorted: (value: Record<string, string>) => void;
   onCheck: () => void;
 }) {
+  if (item.format === "r" && item.options) {
+    return (
+      <div className="options">
+        <p className="muted">Choose {item.choose ?? 2}.</p>
+        {item.options.map((option) => {
+          const on = choices.includes(option);
+          return (
+            <button
+              key={option}
+              type="button"
+              className={on ? "option on" : "option"}
+              onClick={() => {
+                if (on) setChoices(choices.filter((value) => value !== option));
+                else if (choices.length < (item.choose ?? 2)) setChoices(choices.concat(option));
+              }}
+            >
+              {option}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
   if (item.options) {
     return (
       <div className="options">
@@ -202,43 +280,106 @@ function AnswerFields({
       </div>
     );
   }
+  if (item.format === "c" && item.fields) {
+    return (
+      <div className="pairs">
+        {item.fields.map((field) => (
+          <label key={field.id}>
+            <span>{field.label}</span>
+            <select value={config[field.id] ?? ""} onChange={(event) => setConfig({ ...config, [field.id]: event.target.value })}>
+              <option value="">Choose</option>
+              {field.options.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+    );
+  }
+  if (item.format === "s" && item.sortItems && item.categories) {
+    const buckets = item.categories.concat(item.unused && item.unused.length > 0 ? ["Unused"] : []);
+    return (
+      <div className="pairs">
+        {item.sortItems.map((row) => (
+          <label key={row.text}>
+            <span>{row.text}</span>
+            <select value={sorted[row.text] ?? ""} onChange={(event) => setSorted({ ...sorted, [row.text]: event.target.value })}>
+              <option value="">Choose</option>
+              {buckets.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+    );
+  }
   return (
     <>
       {item.commandHint ? <p className="muted command-hint">{item.commandHint}</p> : null}
-    <textarea
-      className={item.format === "order-typed" ? "typed tall" : "typed"}
-      value={text}
-      placeholder={item.format === "order-typed" ? "2, 1, 4, 3" : item.typed ? "Type the command" : "Your answer"}
-      autoCapitalize="off"
-      autoCorrect="off"
-      spellCheck={false}
-      onChange={(event) => setText(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && item.format !== "order-typed") {
-          event.preventDefault();
-          onCheck();
-        }
-      }}
-    />
+      <textarea
+        className="typed"
+        value={text}
+        placeholder={item.typed ? "Type the command" : "Your answer"}
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            onCheck();
+          }
+        }}
+      />
     </>
   );
 }
 
-function answerReady(item: Presented, choice: string, text: string, used: number[], pairs: Record<string, string>): boolean {
+export function answerReady(
+  item: Presented,
+  choice: string,
+  choices: string[],
+  text: string,
+  used: number[],
+  pairs: Record<string, string>,
+  config: Record<string, string>,
+  sorted: Record<string, string>,
+): boolean {
+  if (item.format === "r") return choices.length === (item.choose ?? 2);
   if (item.options) return choice.length > 0;
   if (item.format === "o") return !!item.bank && used.length === item.bank.length;
   if (item.format === "p") return !!item.pairs && item.pairs.every((pair) => pairs[pair.left]);
+  if (item.format === "c") return !!item.fields && item.fields.every((field) => config[field.id]);
+  if (item.format === "s") return !!item.sortItems && item.sortItems.every((row) => sorted[row.text]);
   return text.trim().length > 0;
 }
 
-function inputFor(item: Presented, choice: string, text: string, used: number[], pairs: Record<string, string>): UserInput {
+export function inputFor(
+  item: Presented,
+  choice: string,
+  choices: string[],
+  text: string,
+  used: number[],
+  pairs: Record<string, string>,
+  config: Record<string, string>,
+  sorted: Record<string, string>,
+): UserInput {
+  if (item.format === "r") return { type: "choices", values: choices };
   if (item.options) return { type: "choice", value: choice };
   if (item.format === "o") return { type: "order", values: used.map((index) => item.bank?.[index]?.text ?? "") };
   if (item.format === "p") return { type: "match", pairs };
+  if (item.format === "c") return { type: "config", values: config };
+  if (item.format === "s") return { type: "sort", values: sorted };
   return { type: "text", value: text };
 }
 
-function formatClock(ms: number): string {
+export function formatClock(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000));
   const minutes = Math.floor(total / 60);
   const seconds = total % 60;
@@ -251,5 +392,6 @@ export function sessionNote(session: Session | null): string | null {
   if (session.kind === "mixed") return "First attempts count. 90% unlocks tomorrow's check.";
   if (session.kind === "delayed") return "90% overall, and every typed command or ordered-step item has to be right.";
   if (session.kind === "boss" || session.kind === "mock") return "90% to pass. A miss on mastered material goes back into review.";
+  if (session.kind === "practice") return "Remediation practice from missed objectives. Learning mode: you see the explanation after each item.";
   return null;
 }
